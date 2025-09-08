@@ -115,6 +115,50 @@ export class PaymentRepository {
     }
   }
 
+  async createFeeRecord(feeData: NewFeeBreakdown): Promise<FeeBreakdown> {
+    try {
+      const [feeRecord] = await db.insert(feeBreakdowns).values(feeData).returning();
+      if (!feeRecord) {
+        throw new Error('Failed to create fee record: no data returned');
+      }
+      return feeRecord;
+    } catch (error) {
+      logger.error('Failed to create fee record:', error);
+      throw error;
+    }
+  }
+
+  async getFeesByPaymentId(paymentId: string): Promise<FeeBreakdown[]> {
+    try {
+      const fees = await db
+        .select()
+        .from(feeBreakdowns)
+        .where(eq(feeBreakdowns.paymentId, paymentId))
+        .orderBy(feeBreakdowns.createdAt);
+      return fees;
+    } catch (error) {
+      logger.error(`Failed to get fees for payment ${paymentId}:`, error);
+      throw error;
+    }
+  }
+
+  async getFeesByPaymentIdAndType(
+    paymentId: string,
+    feeType: 'internal' | 'onramp' | 'offramp'
+  ): Promise<FeeBreakdown[]> {
+    try {
+      const fees = await db
+        .select()
+        .from(feeBreakdowns)
+        .where(and(eq(feeBreakdowns.paymentId, paymentId), eq(feeBreakdowns.feeType, feeType)))
+        .orderBy(feeBreakdowns.createdAt);
+      return fees;
+    } catch (error) {
+      logger.error(`Failed to get ${feeType} fees for payment ${paymentId}:`, error);
+      throw error;
+    }
+  }
+
   // Recipient info operations
   async createRecipientInfo(recipientData: NewRecipientInfo): Promise<RecipientInfo> {
     try {

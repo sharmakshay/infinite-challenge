@@ -24,25 +24,32 @@ export const payments = pgTable('payments', {
   id: uuid('id').primaryKey().defaultRandom(),
   idempotencyKey: varchar('idempotency_key', { length: 255 }).notNull().unique(),
   status: paymentStatusEnum('status').notNull().default('pending'),
-  amount: integer('amount').notNull(), // USD amount in cents
+  amount: integer('amount').notNull(), // USD amount in cents (user input)
   destinationCurrency: varchar('destination_currency', { length: 3 }).notNull(),
-  destinationAmount: integer('destination_amount').notNull(),
+  destinationAmount: integer('destination_amount').notNull(), // Final amount sent to recipient
   exchangeRate: decimal('exchange_rate', { precision: 10, scale: 6 }).notNull(),
   estimatedDeliveryTime: varchar('estimated_delivery_time', { length: 100 }),
+  // Calculated amounts for easy access (derived from fee breakdowns)
+  netUsdAmount: integer('net_usd_amount').notNull(), // USD amount after internal fees
+  netDestinationAmount: integer('net_destination_amount').notNull(), // Destination amount before offramp fees
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
+
+// Fee types enum
+export const feeTypeEnum = pgEnum('fee_type', ['internal', 'onramp', 'offramp']);
 
 export const feeBreakdowns = pgTable('fee_breakdowns', {
   id: uuid('id').primaryKey().defaultRandom(),
   paymentId: uuid('payment_id')
     .notNull()
     .references(() => payments.id, { onDelete: 'cascade' }),
-  baseFee: integer('base_fee').notNull(),
-  currencyConversionFee: integer('currency_conversion_fee').notNull(),
-  destinationFee: integer('destination_fee').notNull(),
-  totalFee: integer('total_fee').notNull(),
-  totalFeePercentage: decimal('total_fee_percentage', { precision: 5, scale: 2 }).notNull(),
+  feeType: feeTypeEnum('fee_type').notNull(), // 'internal', 'onramp', 'offramp'
+  feeName: varchar('fee_name', { length: 50 }).notNull(), // 'base_fee', 'currency_conversion', 'stripe_fee', etc.
+  amount: integer('amount').notNull(), // Fee amount in cents
+  currency: varchar('currency', { length: 3 }).notNull(), // 'USD' or destination currency
+  provider: varchar('provider', { length: 50 }), // Provider name (for onramp/offramp)
+  description: text('description'), // Human readable description
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
@@ -117,6 +124,7 @@ export type Payment = typeof payments.$inferSelect;
 export type NewPayment = typeof payments.$inferInsert;
 export type FeeBreakdown = typeof feeBreakdowns.$inferSelect;
 export type NewFeeBreakdown = typeof feeBreakdowns.$inferInsert;
+export type FeeType = 'internal' | 'onramp' | 'offramp';
 export type RecipientInfo = typeof recipientInfo.$inferSelect;
 export type NewRecipientInfo = typeof recipientInfo.$inferInsert;
 export type PaymentMetadata = typeof paymentMetadata.$inferSelect;

@@ -32,11 +32,35 @@ export interface PaymentResponse {
 }
 
 export interface FeeBreakdown {
-  baseFee: number;
-  currencyConversionFee: number;
-  destinationFee: number;
-  totalFee: number;
-  totalFeePercentage: number;
+  internal: {
+    baseFee: number;
+    currencyConversionFee: number;
+    destinationFee: number;
+    total: number;
+    totalPercentage: number;
+  };
+  onramp: {
+    total: number;
+    fees: Array<{
+      name: string;
+      amount: number;
+      currency: string;
+      provider: string;
+      description?: string;
+    }>;
+  };
+  offramp: {
+    total: number;
+    fees: Array<{
+      name: string;
+      amount: number;
+      currency: string;
+      provider: string;
+      description?: string;
+    }>;
+  };
+  total: number;
+  totalPercentage: number;
 }
 
 export type PaymentStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
