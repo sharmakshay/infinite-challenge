@@ -1,5 +1,6 @@
 import { ExchangeRateService } from '@/shared/services/exchangeRateService';
 import { FeeEngine } from '@/shared/services/feeEngine';
+import { StablecoinService } from '@/shared/services/stablecoinService';
 import { logger } from '@/shared/utils/logger';
 import { Router } from 'express';
 import Joi from 'joi';
@@ -12,7 +13,13 @@ const router = Router();
 const repository = new QuoteRepository();
 const exchangeRateService = new ExchangeRateService();
 const feeEngine = new FeeEngine();
-const quoteService = new QuoteService(repository, exchangeRateService, feeEngine);
+const stablecoinService = new StablecoinService();
+const quoteService = new QuoteService(
+  repository,
+  exchangeRateService,
+  feeEngine,
+  stablecoinService
+);
 
 // Validation schemas
 const exchangeQuoteRequestSchema = Joi.object({

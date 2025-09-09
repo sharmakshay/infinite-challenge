@@ -1,5 +1,6 @@
 import type { ExchangeRateService } from '@/shared/services/exchangeRateService';
 import type { FeeEngine } from '@/shared/services/feeEngine';
+import type { StablecoinService } from '@/shared/services/stablecoinService';
 import type { QuoteRepository } from '../repository';
 import { QuoteService } from '../service';
 import type { ExchangeQuoteRequest } from '../types';
@@ -8,12 +9,14 @@ import type { ExchangeQuoteRequest } from '../types';
 jest.mock('../repository');
 jest.mock('@/shared/services/exchangeRateService');
 jest.mock('@/shared/services/feeEngine');
+jest.mock('@/shared/services/stablecoinService');
 
 describe('QuoteService Tests', () => {
   let quoteService: QuoteService;
   let mockRepository: jest.Mocked<QuoteRepository>;
   let mockExchangeRateService: jest.Mocked<ExchangeRateService>;
   let mockFeeEngine: jest.Mocked<FeeEngine>;
+  let mockStablecoinService: jest.Mocked<StablecoinService>;
 
   beforeEach(() => {
     // Create mock implementations
@@ -24,17 +27,29 @@ describe('QuoteService Tests', () => {
       createFeeRecord: jest.fn(),
       getFeesByExchangeQuoteId: jest.fn(),
       validateQuote: jest.fn(),
-    } as any;
+    } as unknown as jest.Mocked<QuoteRepository>;
 
     mockExchangeRateService = {
       getExchangeRate: jest.fn(),
-    } as any;
+      convertFromStablecoin: jest.fn(),
+    } as unknown as jest.Mocked<ExchangeRateService>;
 
     mockFeeEngine = {
       calculateFees: jest.fn(),
-    } as any;
+    } as unknown as jest.Mocked<FeeEngine>;
 
-    quoteService = new QuoteService(mockRepository, mockExchangeRateService, mockFeeEngine);
+    mockStablecoinService = {
+      convertToStablecoin: jest.fn(),
+      getSupportedStablecoins: jest.fn(),
+      getConversionRate: jest.fn(),
+    } as unknown as jest.Mocked<StablecoinService>;
+
+    quoteService = new QuoteService(
+      mockRepository,
+      mockExchangeRateService,
+      mockFeeEngine,
+      mockStablecoinService
+    );
   });
 
   afterEach(() => {
@@ -48,9 +63,25 @@ describe('QuoteService Tests', () => {
       destinationCountry: 'DE',
     };
 
-    it('should generate a quote successfully', async () => {
+    it('should generate a quote successfully with stablecoin conversion', async () => {
       // Setup mocks
-      mockExchangeRateService.getExchangeRate.mockResolvedValue(0.85);
+      mockStablecoinService.convertToStablecoin.mockResolvedValue({
+        stablecoin: 'USDC',
+        amount: 9990, // 10000 - 10 (conversion + network fees)
+        rate: 1.0,
+        fees: {
+          conversion: 10, // 0.1% of 10000
+          network: 2,
+          total: 12,
+        },
+      });
+
+      mockExchangeRateService.convertFromStablecoin.mockResolvedValue({
+        amount: 8500, // 9990 * 0.85
+        rate: 0.85,
+        stablecoinRate: 1.0,
+      });
+
       mockFeeEngine.calculateFees.mockReturnValue({
         baseFee: 200, // $2.00
         currencyConversionFee: 100, // $1.00
@@ -58,6 +89,7 @@ describe('QuoteService Tests', () => {
         totalFee: 450, // $4.50
         totalFeePercentage: 4.5,
       });
+
       mockRepository.createExchangeQuote.mockResolvedValue({
         id: 'quote-uuid',
         quoteId: 'quote-123',
@@ -66,9 +98,9 @@ describe('QuoteService Tests', () => {
         destinationCurrency: 'EUR',
         destinationCountry: 'DE',
         exchangeRate: '0.85',
-        destinationAmount: 8500,
+        destinationAmount: 8350, // 8500 - 150 (destination fee)
         estimatedDeliveryTime: '1-2 business days',
-        netUsdAmount: 9550,
+        netUsdAmount: 9538, // 10000 - 450 (fees) - 12 (stablecoin fees)
         netDestinationAmount: 8350,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
         createdAt: new Date(),
@@ -82,17 +114,53 @@ describe('QuoteService Tests', () => {
         status: 'active',
         sourceAmount: 10000,
         destinationCurrency: 'EUR',
-        destinationAmount: 8500,
+        destinationAmount: 8350,
         exchangeRate: 0.85,
+        stablecoinConversion: {
+          stablecoin: 'USDC',
+          amount: 9990,
+          rate: 1.0,
+          fees: {
+            conversion: 10,
+            network: 2,
+            total: 12,
+          },
+        },
       });
 
-      expect(mockExchangeRateService.getExchangeRate).toHaveBeenCalledWith('EUR');
+      expect(mockStablecoinService.convertToStablecoin).toHaveBeenCalledWith(10000, 'USDC');
+      expect(mockExchangeRateService.convertFromStablecoin).toHaveBeenCalledWith(
+        9990,
+        'USDC',
+        'EUR'
+      );
       expect(mockFeeEngine.calculateFees).toHaveBeenCalledWith(10000, 'EUR', 'DE');
       expect(mockRepository.createExchangeQuote).toHaveBeenCalled();
     });
 
+    it('should handle stablecoin conversion errors', async () => {
+      mockStablecoinService.convertToStablecoin.mockRejectedValue(
+        new Error('Stablecoin service unavailable')
+      );
+
+      await expect(quoteService.generateQuote(mockRequest)).rejects.toThrow(
+        'Stablecoin service unavailable'
+      );
+    });
+
     it('should handle exchange rate service errors', async () => {
-      mockExchangeRateService.getExchangeRate.mockRejectedValue(
+      mockStablecoinService.convertToStablecoin.mockResolvedValue({
+        stablecoin: 'USDC',
+        amount: 9990,
+        rate: 1.0,
+        fees: {
+          conversion: 10,
+          network: 2,
+          total: 12,
+        },
+      });
+
+      mockExchangeRateService.convertFromStablecoin.mockRejectedValue(
         new Error('Exchange rate service unavailable')
       );
 

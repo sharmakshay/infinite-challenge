@@ -1,6 +1,7 @@
 import type { ExchangeQuote, NewExchangeQuote, QuoteStatus } from '@/shared/db/schema';
 import type { ExchangeRateService } from '@/shared/services/exchangeRateService';
 import type { FeeEngine } from '@/shared/services/feeEngine';
+import type { StablecoinService } from '@/shared/services/stablecoinService';
 import type { QuoteRepository } from './repository';
 import type { ExchangeQuoteRequest, ExchangeQuoteResponse, FeeBreakdown } from './types';
 
@@ -8,7 +9,8 @@ export class QuoteService {
   constructor(
     private repository: QuoteRepository,
     private exchangeRateService: ExchangeRateService,
-    private feeEngine: FeeEngine
+    private feeEngine: FeeEngine,
+    private stablecoinService: StablecoinService
   ) {}
 
   /**
@@ -20,8 +22,18 @@ export class QuoteService {
     // Generate unique quote ID
     const quoteId = this.generateQuoteId();
 
-    // Get current exchange rate
-    const exchangeRate = await this.exchangeRateService.getExchangeRate(destinationCurrency);
+    // Step 1: Convert USD to stablecoin (USDC by default)
+    const stablecoinConversion = await this.stablecoinService.convertToStablecoin(
+      sourceAmount,
+      'USDC'
+    );
+
+    // Step 2: Convert stablecoin to destination currency
+    const localCurrencyConversion = await this.exchangeRateService.convertFromStablecoin(
+      stablecoinConversion.amount,
+      stablecoinConversion.stablecoin,
+      destinationCurrency
+    );
 
     // Calculate fees using the existing FeeEngine
     const feeBreakdown = this.feeEngine.calculateFees(
@@ -30,9 +42,16 @@ export class QuoteService {
       destinationCountry
     );
 
+    // Add stablecoin conversion fees to the fee breakdown
+    const stablecoinFees = {
+      conversion: stablecoinConversion.fees.conversion,
+      network: stablecoinConversion.fees.network,
+      total: stablecoinConversion.fees.total,
+    };
+
     // Calculate net amounts
-    const netUsdAmount = sourceAmount - feeBreakdown.totalFee;
-    const destinationAmount = Math.floor(netUsdAmount * exchangeRate);
+    const netUsdAmount = sourceAmount - feeBreakdown.totalFee - stablecoinFees.total;
+    const destinationAmount = localCurrencyConversion.amount;
     const netDestinationAmount = destinationAmount - feeBreakdown.destinationFee;
 
     // Set quote expiration (5 minutes from now)
@@ -45,7 +64,7 @@ export class QuoteService {
       sourceAmount,
       destinationCurrency,
       destinationCountry,
-      exchangeRate: exchangeRate.toString(),
+      exchangeRate: localCurrencyConversion.rate.toString(),
       destinationAmount: netDestinationAmount,
       estimatedDeliveryTime: this.getEstimatedDeliveryTime(destinationCountry),
       netUsdAmount,
@@ -56,10 +75,15 @@ export class QuoteService {
     const quote = await this.repository.createExchangeQuote(newQuote);
 
     // Create fee breakdown records for the quote
-    await this.createFeeBreakdownRecords(quote.id, feeBreakdown, destinationCurrency);
+    await this.createFeeBreakdownRecords(
+      quote.id,
+      feeBreakdown,
+      destinationCurrency,
+      stablecoinFees
+    );
 
     // Build fee breakdown response
-    const feeBreakdownResponse = this.buildFeeBreakdownResponse(feeBreakdown);
+    const feeBreakdownResponse = this.buildFeeBreakdownResponse(feeBreakdown, stablecoinFees);
 
     return {
       quoteId: quote.quoteId,
@@ -69,6 +93,12 @@ export class QuoteService {
       destinationAmount: quote.destinationAmount,
       exchangeRate: Number(quote.exchangeRate),
       fees: feeBreakdownResponse,
+      stablecoinConversion: {
+        stablecoin: stablecoinConversion.stablecoin,
+        amount: stablecoinConversion.amount,
+        rate: stablecoinConversion.rate,
+        fees: stablecoinConversion.fees,
+      },
       estimatedDeliveryTime: quote.estimatedDeliveryTime || '',
       expiresAt: quote.expiresAt.toISOString(),
       createdAt: quote.createdAt.toISOString(),
@@ -155,7 +185,12 @@ export class QuoteService {
       destinationFee: number;
       totalFee: number;
     },
-    destinationCurrency: string
+    destinationCurrency: string,
+    stablecoinFees: {
+      conversion: number;
+      network: number;
+      total: number;
+    }
   ): Promise<void> {
     // Create internal fee records
     await this.repository.createFeeRecord({
@@ -176,6 +211,25 @@ export class QuoteService {
       description: 'Currency conversion fee',
     });
 
+    // Create stablecoin conversion fee records
+    await this.repository.createFeeRecord({
+      exchangeQuoteId: quoteId,
+      feeType: 'internal',
+      feeName: 'stablecoin_conversion_fee',
+      amount: stablecoinFees.conversion,
+      currency: 'USD',
+      description: 'Stablecoin conversion fee',
+    });
+
+    await this.repository.createFeeRecord({
+      exchangeQuoteId: quoteId,
+      feeType: 'internal',
+      feeName: 'stablecoin_network_fee',
+      amount: stablecoinFees.network,
+      currency: 'USD',
+      description: 'Stablecoin network fee',
+    });
+
     // Create offramp fee record
     await this.repository.createFeeRecord({
       exchangeQuoteId: quoteId,
@@ -190,17 +244,24 @@ export class QuoteService {
   /**
    * Build fee breakdown response from calculated fees
    */
-  private buildFeeBreakdownResponse(feeBreakdown: {
-    baseFee: number;
-    currencyConversionFee: number;
-    destinationFee: number;
-    totalFee: number;
-  }): FeeBreakdown {
+  private buildFeeBreakdownResponse(
+    feeBreakdown: {
+      baseFee: number;
+      currencyConversionFee: number;
+      destinationFee: number;
+      totalFee: number;
+    },
+    stablecoinFees: {
+      conversion: number;
+      network: number;
+      total: number;
+    }
+  ): FeeBreakdown {
     return {
       internal: {
         baseFee: feeBreakdown.baseFee,
-        currencyConversionFee: feeBreakdown.currencyConversionFee,
-        total: feeBreakdown.baseFee + feeBreakdown.currencyConversionFee,
+        currencyConversionFee: feeBreakdown.currencyConversionFee + stablecoinFees.total,
+        total: feeBreakdown.baseFee + feeBreakdown.currencyConversionFee + stablecoinFees.total,
       },
       onramp: {
         total: 0, // No onramp fees in quote phase
@@ -216,7 +277,7 @@ export class QuoteService {
           },
         ],
       },
-      total: feeBreakdown.totalFee,
+      total: feeBreakdown.totalFee + stablecoinFees.total,
       totalPercentage: 0, // Not used in new system
     };
   }

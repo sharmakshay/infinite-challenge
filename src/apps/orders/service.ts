@@ -159,11 +159,12 @@ export class OrderService {
         throw new Error('Recipient info not found');
       }
 
-      // Payout to local currency via offramp service
+      // Payout to local currency via offramp service (with stablecoin conversion)
       const offrampResult = await this.offrampService.payoutToLocalCurrency({
-        amount: quote.netDestinationAmount,
+        amount: quote.netUsdAmount, // Use net USD amount for stablecoin conversion
         currency: quote.destinationCurrency,
         orderId,
+        stablecoin: 'USDC', // Default stablecoin
         recipientInfo: {
           name: recipientInfo.name,
           email: recipientInfo.email,

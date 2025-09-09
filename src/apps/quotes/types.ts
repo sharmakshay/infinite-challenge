@@ -13,6 +13,16 @@ export interface ExchangeQuoteResponse {
   destinationAmount: number;
   exchangeRate: number;
   fees: FeeBreakdown;
+  stablecoinConversion?: {
+    stablecoin: string;
+    amount: number;
+    rate: number;
+    fees: {
+      conversion: number;
+      network: number;
+      total: number;
+    };
+  };
   estimatedDeliveryTime: string;
   expiresAt: string;
   createdAt: string;

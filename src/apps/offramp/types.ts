@@ -16,6 +16,7 @@ export interface OfframpRequest {
       country: string;
     };
   };
+  stablecoin?: string; // Preferred stablecoin for conversion (defaults to USDC)
   metadata?: Record<string, unknown>;
 }
 
@@ -28,6 +29,16 @@ export interface OfframpResponse {
   estimatedDeliveryTime: string;
   fees: OfframpFees;
   provider: string;
+  stablecoinConversion?: {
+    stablecoin: string;
+    amount: number;
+    rate: number;
+    fees: {
+      conversion: number;
+      network: number;
+      total: number;
+    };
+  };
   metadata: Record<string, unknown>;
   createdAt: string;
 }

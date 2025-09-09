@@ -15,6 +15,7 @@ const payoutSchema = Joi.object({
   amount: Joi.number().integer().min(1).required(),
   currency: Joi.string().length(3).uppercase().required(),
   orderId: Joi.string().required(),
+  stablecoin: Joi.string().length(3).uppercase().optional(),
   recipientInfo: Joi.object({
     name: Joi.string().min(1).max(255).required(),
     email: Joi.string().email().required(),
@@ -33,6 +34,11 @@ const payoutSchema = Joi.object({
 const feeEstimateSchema = Joi.object({
   amount: Joi.number().integer().min(1).required(),
   currency: Joi.string().length(3).uppercase().required(),
+});
+
+const stablecoinConversionSchema = Joi.object({
+  amount: Joi.number().integer().min(1).required(),
+  stablecoin: Joi.string().length(3).uppercase().optional(),
 });
 
 /**
@@ -163,6 +169,63 @@ router.patch('/transactions/:transactionId/status', async (req, res) => {
 
     return res.status(500).json({
       error: 'Failed to update transaction status',
+      message: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+});
+
+/**
+ * POST /api/v1/offramp/stablecoin/convert
+ * Get stablecoin conversion estimate
+ */
+router.post('/stablecoin/convert', async (req, res) => {
+  try {
+    const { error, value } = stablecoinConversionSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        details: error.details.map((d) => d.message),
+      });
+    }
+
+    const conversion = await offrampService.getStablecoinConversionEstimate(
+      value.amount,
+      value.stablecoin
+    );
+
+    return res.json({
+      success: true,
+      data: conversion,
+    });
+  } catch (error) {
+    logger.error('Failed to get stablecoin conversion estimate:', error);
+
+    return res.status(500).json({
+      error: 'Failed to get stablecoin conversion estimate',
+      message: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+});
+
+/**
+ * GET /api/v1/offramp/stablecoin/supported
+ * Get supported stablecoins
+ */
+router.get('/stablecoin/supported', async (_req, res) => {
+  try {
+    const stablecoins = offrampService.getSupportedStablecoins();
+
+    return res.json({
+      success: true,
+      data: {
+        stablecoins,
+      },
+    });
+  } catch (error) {
+    logger.error('Failed to get supported stablecoins:', error);
+
+    return res.status(500).json({
+      error: 'Failed to get supported stablecoins',
       message: error instanceof Error ? error.message : 'Unknown error',
     });
   }

@@ -1,16 +1,18 @@
 # Cross-Border Exchange API
 
-A comprehensive REST API that demonstrates USD → multi-currency exchange flow with quote generation, order management, sophisticated fee engine, and webhook support.
+A comprehensive REST API that demonstrates USD → stablecoin → multi-currency exchange flow with quote generation, order management, sophisticated fee engine, stablecoin conversion, and webhook support.
 
 ## 🚀 Features
 
 - **Quote System**: Generate exchange quotes with real-time rates and fees
 - **Order Management**: Convert quotes to orders with recipient information
+- **Stablecoin Conversion**: Automatic USD → stablecoin → local currency conversion
 - **Fee Engine**: Dynamic fee calculation based on amount and destination
 - **Onramp Service**: Dedicated service for USD collection via Stripe/Circle
 - **Offramp Service**: Dedicated service for local currency payout via Wise/PayPal
 - **Provider Management**: Independent provider management with fallback strategies
 - **Exchange Rates**: Real-time currency conversion with caching
+- **Stablecoin Support**: USDC, USDT, and DAI stablecoin conversion
 - **Webhooks**: Async order status updates
 - **Validation**: Comprehensive request validation
 - **Logging**: Structured logging with Winston
@@ -33,13 +35,15 @@ A comprehensive REST API that demonstrates USD → multi-currency exchange flow 
 
 ### Exchange Flow
 1. **Quote Generation** → Create exchange quote with rates and fees
-2. **Quote Validation** → Validate quote before order creation
-3. **Order Confirmation** → Convert quote to order with recipient info
-4. **Fee Calculation** → Calculate fees based on amount/destination
-5. **Exchange Rate** → Get current exchange rate
-6. **USD Collection** → Collect USD via onramp provider
-7. **Local Payout** → Payout in local currency via offramp provider
-8. **Status Updates** → Send webhook notifications
+2. **Stablecoin Conversion** → Convert USD to stablecoin (USDC by default)
+3. **Currency Conversion** → Convert stablecoin to destination currency
+4. **Quote Validation** → Validate quote before order creation
+5. **Order Confirmation** → Convert quote to order with recipient info
+6. **Fee Calculation** → Calculate fees including stablecoin conversion costs
+7. **USD Collection** → Collect USD via onramp provider
+8. **Stablecoin Conversion** → Convert USD to stablecoin for stability
+9. **Local Payout** → Convert stablecoin to local currency and payout
+10. **Status Updates** → Send webhook notifications
 
 ## 🛠️ Setup Instructions
 
@@ -131,10 +135,12 @@ PUT /onramp/transactions/{transactionId}/status # Update transaction status
 
 #### Offramp Service (Local Payout)
 ```http
-POST /offramp/payout            # Payout to local currency
+POST /offramp/payout            # Payout to local currency (with stablecoin conversion)
 GET /offramp/fees/estimate      # Get fee estimate
 GET /offramp/transactions/{orderId} # Get offramp transactions
 PUT /offramp/transactions/{transactionId}/status # Update transaction status
+POST /offramp/stablecoin/convert # Get stablecoin conversion estimate
+GET /offramp/stablecoin/supported # Get supported stablecoins
 ```
 
 #### 1. Create Quote
@@ -154,47 +160,48 @@ POST /quotes
 **Response:**
 ```json
 {
-  "success": true,
-  "data": {
-    "quoteId": "quote-123",
-    "status": "active",
-    "sourceAmount": 5000,
-    "destinationCurrency": "EUR",
-    "destinationAmount": 4250,
-    "exchangeRate": 0.85,
-    "estimatedDeliveryTime": "1-2 business days",
-    "fees": {
-      "internal": {
-        "baseFee": 25,
-        "currencyConversionFee": 15,
-        "total": 40
-      },
-      "onramp": {
-        "total": 20,
-        "fees": [
-          {
-            "name": "stripe_fee",
-            "amount": 20,
-            "provider": "stripe"
-          }
-        ]
-      },
-      "offramp": {
-        "total": 5,
-        "fees": [
-          {
-            "name": "wise_fee",
-            "amount": 5,
-            "provider": "wise"
-          }
-        ]
-      },
-      "total": 65,
-      "totalPercentage": 1.3
+  "quoteId": "quote-123",
+  "status": "active",
+  "sourceAmount": 5000,
+  "destinationCurrency": "EUR",
+  "destinationAmount": 4250,
+  "exchangeRate": 0.85,
+  "fees": {
+    "internal": {
+      "baseFee": 25,
+      "currencyConversionFee": 15,
+      "total": 40
     },
-    "expiresAt": "2024-01-15T10:35:00Z",
-    "createdAt": "2024-01-15T10:30:00Z"
-  }
+    "onramp": {
+      "total": 0,
+      "fees": []
+    },
+    "offramp": {
+      "total": 5,
+      "fees": [
+        {
+          "name": "destination_fee",
+          "amount": 5,
+          "provider": "platform"
+        }
+      ]
+    },
+    "total": 45,
+    "totalPercentage": 0
+  },
+  "stablecoinConversion": {
+    "stablecoin": "USDC",
+    "amount": 4955,
+    "rate": 1.0,
+    "fees": {
+      "conversion": 5,
+      "network": 2,
+      "total": 7
+    }
+  },
+  "estimatedDeliveryTime": "1-2 business days",
+  "expiresAt": "2024-01-15T10:35:00Z",
+  "createdAt": "2024-01-15T10:30:00Z"
 }
 ```
 
@@ -271,6 +278,11 @@ GET /health/ready
 - RUB (Russian Ruble)
 - NGN (Nigerian Naira)
 
+### Supported Stablecoins
+- USDC (USD Coin) - Default stablecoin
+- USDT (Tether)
+- DAI (Dai Stablecoin)
+
 ## 🧪 Testing
 
 ### Manual Testing with curl
@@ -322,6 +334,21 @@ curl -X GET http://localhost:3000/api/v1/onramp/transactions/order-123
 7. **Get offramp transactions for an order:**
 ```bash
 curl -X GET http://localhost:3000/api/v1/offramp/transactions/order-123
+```
+
+8. **Get stablecoin conversion estimate:**
+```bash
+curl -X POST http://localhost:3000/api/v1/offramp/stablecoin/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 5000,
+    "stablecoin": "USDC"
+  }'
+```
+
+9. **Get supported stablecoins:**
+```bash
+curl -X GET http://localhost:3000/api/v1/offramp/stablecoin/supported
 ```
 
 ## 🚀 Production Scaling Approach
@@ -496,7 +523,8 @@ src/
 │   │   └── connection.ts
 │   ├── services/         # Shared services
 │   │   ├── exchangeRateService.ts
-│   │   └── feeEngine.ts
+│   │   ├── feeEngine.ts
+│   │   └── stablecoinService.ts
 │   ├── middleware/       # Express middleware
 │   │   └── errorHandler.ts
 │   ├── types/            # Shared types
@@ -517,12 +545,13 @@ src/
 1. **Domain-Driven Design**: Clean separation of concerns with quotes, orders, onramp, offramp, and health domains
 2. **Microservices Architecture**: Independent onramp/offramp services for better scalability and maintainability
 3. **Provider Abstraction**: Interface-based design for easy provider switching within each domain
-4. **Service Orchestration**: Order service orchestrates onramp/offramp services for complete exchange flow
-5. **Async Processing**: Non-blocking order processing with webhooks
-6. **Fee Engine**: Configurable fee calculation based on multiple factors
-7. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
-8. **Error Handling**: Comprehensive error handling with proper HTTP status codes
-9. **Code Quality**: Biome for consistent code formatting and linting
+4. **Stablecoin Conversion**: Automatic USD → stablecoin → local currency conversion for stability
+5. **Service Orchestration**: Order service orchestrates onramp/offramp services for complete exchange flow
+6. **Async Processing**: Non-blocking order processing with webhooks
+7. **Fee Engine**: Configurable fee calculation based on multiple factors including stablecoin costs
+8. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
+9. **Error Handling**: Comprehensive error handling with proper HTTP status codes
+10. **Code Quality**: Biome for consistent code formatting and linting
 
 ## 🤝 Contributing
 
