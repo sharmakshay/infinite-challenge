@@ -84,14 +84,16 @@ export class QuoteService {
       feeBreakdown,
       destinationCurrency,
       stablecoinFees,
-      displayDestinationFee
+      displayDestinationFee,
+      stablecoinConversion
     );
 
     // Build fee breakdown response
     const feeBreakdownResponse = this.buildFeeBreakdownResponse(
       feeBreakdown,
       stablecoinFees,
-      displayDestinationFee
+      displayDestinationFee,
+      stablecoinConversion
     );
 
     // Build display formatting
@@ -214,7 +216,10 @@ export class QuoteService {
       network: number;
       total: number;
     },
-    displayDestinationFee: number
+    displayDestinationFee: number,
+    stablecoinConversion: {
+      provider: string;
+    }
   ): Promise<void> {
     // Create internal fee records
     await this.repository.createFeeRecord({
@@ -224,6 +229,7 @@ export class QuoteService {
       amount: feeBreakdown.baseFee,
       currency: 'USD',
       description: 'Platform base fee',
+      provider: 'platform',
     });
 
     await this.repository.createFeeRecord({
@@ -233,6 +239,7 @@ export class QuoteService {
       amount: feeBreakdown.currencyConversionFee,
       currency: 'USD',
       description: 'Currency conversion fee',
+      provider: 'platform',
     });
 
     // Create stablecoin conversion fee records (offramp fees)
@@ -243,6 +250,7 @@ export class QuoteService {
       amount: stablecoinFees.conversion,
       currency: 'USD',
       description: 'Stablecoin conversion fee',
+      provider: stablecoinConversion.provider,
     });
 
     await this.repository.createFeeRecord({
@@ -252,6 +260,7 @@ export class QuoteService {
       amount: stablecoinFees.network,
       currency: 'USD',
       description: 'Stablecoin network fee',
+      provider: stablecoinConversion.provider,
     });
 
     // Create offramp fee record
@@ -280,18 +289,23 @@ export class QuoteService {
       network: number;
       total: number;
     },
-    displayDestinationFee: number
+    displayDestinationFee: number,
+    stablecoinConversion: {
+      provider: string;
+    }
   ): FeeBreakdown {
     const internalFees = [
       {
         name: 'base_fee',
         amount: feeBreakdown.baseFee,
         description: 'Platform base fee',
+        provider: 'platform',
       },
       {
         name: 'currency_conversion_fee',
         amount: feeBreakdown.currencyConversionFee,
         description: 'Currency conversion fee',
+        provider: 'platform',
       },
     ];
 
@@ -299,12 +313,12 @@ export class QuoteService {
       {
         name: 'stablecoin_conversion_fee',
         amount: stablecoinFees.conversion,
-        provider: 'platform',
+        provider: stablecoinConversion.provider,
       },
       {
         name: 'stablecoin_network_fee',
         amount: stablecoinFees.network,
-        provider: 'platform',
+        provider: stablecoinConversion.provider,
       },
       {
         name: 'destination_fee',
@@ -357,6 +371,7 @@ export class QuoteService {
           name: f.feeName,
           amount: f.amount,
           description: f.description || '',
+          provider: f.provider || 'platform',
         })),
       },
       onramp: {
@@ -401,6 +416,7 @@ export class QuoteService {
             name: fee.name,
             amount: this.formatCurrencyAmount(fee.amount, 'USD'),
             description: fee.description,
+            provider: fee.provider,
           })),
         },
         onramp: {

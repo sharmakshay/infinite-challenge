@@ -50,6 +50,7 @@ export interface FeeBreakdown {
       name: string;
       amount: number;
       description: string;
+      provider: string;
     }>;
   };
   onramp: {

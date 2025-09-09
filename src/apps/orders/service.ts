@@ -238,6 +238,7 @@ export class OrderService {
           name: f.feeName,
           amount: f.amount,
           description: f.description || '',
+          provider: f.provider || 'platform',
         })),
       },
       onramp: {

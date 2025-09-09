@@ -71,6 +71,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990, // 10000 - 10 (conversion + network fees)
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10, // 0.1% of 10000
           network: 2,
@@ -111,6 +112,7 @@ describe('OfframpService Tests', () => {
           stablecoin: 'USDC',
           amount: 9990,
           rate: 1.0,
+          provider: 'USDC',
           fees: {
             conversion: 10,
             network: 2,
@@ -136,6 +138,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,
@@ -184,6 +187,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,
@@ -205,6 +209,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,
@@ -258,6 +263,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,
@@ -278,6 +284,7 @@ describe('OfframpService Tests', () => {
         stablecoin: 'USDC',
         amount: 9990,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,

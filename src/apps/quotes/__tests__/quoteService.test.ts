@@ -69,6 +69,7 @@ describe('QuoteService Tests', () => {
         stablecoin: 'USDC',
         amount: 9538, // 9550 - 12 (conversion + network fees)
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10, // 0.1% of 9550
           network: 2,
@@ -159,6 +160,7 @@ describe('QuoteService Tests', () => {
         stablecoin: 'USDC',
         amount: 9538,
         rate: 1.0,
+        provider: 'USDC',
         fees: {
           conversion: 10,
           network: 2,

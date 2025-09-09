@@ -4,6 +4,7 @@ export interface StablecoinConversion {
   stablecoin: string;
   amount: number;
   rate: number;
+  provider: string;
   fees: {
     conversion: number;
     network: number;
@@ -47,6 +48,7 @@ export class USDCProvider implements StablecoinProvider {
       stablecoin,
       amount: stablecoinAmount,
       rate,
+      provider: this.name,
       fees: {
         conversion: conversionFee,
         network: networkFee,
@@ -102,6 +104,7 @@ export class USDTProvider implements StablecoinProvider {
       stablecoin,
       amount: stablecoinAmount,
       rate,
+      provider: this.name,
       fees: {
         conversion: conversionFee,
         network: networkFee,

@@ -109,6 +109,7 @@ export class OfframpService {
                 stablecoin: stablecoinConversion.stablecoin,
                 amount: stablecoinConversion.amount,
                 rate: stablecoinConversion.rate,
+                provider: stablecoinConversion.provider,
                 fees: stablecoinConversion.fees,
               },
               localCurrencyConversion: {
@@ -140,6 +141,7 @@ export class OfframpService {
               stablecoin: stablecoinConversion.stablecoin,
               amount: stablecoinConversion.amount,
               rate: stablecoinConversion.rate,
+              provider: stablecoinConversion.provider,
               fees: stablecoinConversion.fees,
             },
             metadata: {

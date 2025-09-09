@@ -33,6 +33,7 @@ export interface OfframpResponse {
     stablecoin: string;
     amount: number;
     rate: number;
+    provider: string;
     fees: {
       conversion: number;
       network: number;

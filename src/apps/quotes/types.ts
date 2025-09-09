@@ -24,6 +24,7 @@ export interface ExchangeQuoteResponse {
           name: string;
           amount: string;
           description: string;
+          provider: string;
         }>;
       };
       onramp: {
