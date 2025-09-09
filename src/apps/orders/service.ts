@@ -1,4 +1,4 @@
-import type { NewExchangeOrder } from '@/shared/db/schema';
+import type { ExchangeOrder, ExchangeQuote, NewExchangeOrder } from '@/shared/db/schema';
 import { logger } from '@/shared/utils/logger';
 import { OfframpRepository } from '../offramp/repository';
 import { OfframpService } from '../offramp/service';
@@ -31,6 +31,21 @@ export class OrderService {
 
     const quote = quoteValidation.quote;
 
+    // Check if order already exists for this quote (idempotency check)
+    const existingOrder = await this.repository.getExchangeOrderByQuoteId(quote.id);
+    if (existingOrder) {
+      logger.info('Order already exists for quote, returning existing order', {
+        orderId: existingOrder.orderId,
+        quoteId: quote.quoteId,
+      });
+
+      // Get fee breakdown from the existing order's quote
+      const fees = await this.repository.getFeesByExchangeQuoteId(quote.id);
+      const feeBreakdown = this.buildFeeBreakdownFromRecords(fees);
+
+      return this.buildOrderResponse(existingOrder, quote, feeBreakdown);
+    }
+
     // Generate unique order ID
     const orderId = this.generateOrderId();
 
@@ -44,8 +59,10 @@ export class OrderService {
 
     const order = await this.repository.createExchangeOrder(newOrder);
 
-    // Update quote status to confirmed
-    await this.repository.updateQuoteStatus(quote.id, 'confirmed');
+    // Update quote status to confirmed only if it's still active
+    if (quote.status === 'active') {
+      await this.repository.updateQuoteStatus(quote.id, 'confirmed');
+    }
 
     // Create recipient info
     await this.repository.createRecipientInfo({
@@ -68,6 +85,17 @@ export class OrderService {
     const fees = await this.repository.getFeesByExchangeQuoteId(quote.id);
     const feeBreakdown = this.buildFeeBreakdownFromRecords(fees);
 
+    return this.buildOrderResponse(order, quote, feeBreakdown);
+  }
+
+  /**
+   * Build order response from order, quote, and fee breakdown
+   */
+  private buildOrderResponse(
+    order: ExchangeOrder,
+    quote: ExchangeQuote,
+    feeBreakdown: FeeBreakdown
+  ): ExchangeOrderResponse {
     return {
       orderId: order.orderId,
       quoteId: quote.quoteId,

@@ -13,6 +13,7 @@ const orderService = new OrderService(repository);
 // Validation schemas
 const exchangeOrderConfirmationSchema = Joi.object({
   quoteId: Joi.string().required(),
+  idempotencyKey: Joi.string().optional().max(255),
   recipientInfo: Joi.object({
     name: Joi.string().min(1).max(255).required(),
     email: Joi.string().email().required(),

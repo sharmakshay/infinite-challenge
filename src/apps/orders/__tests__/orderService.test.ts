@@ -17,6 +17,7 @@ describe('OrderService Tests', () => {
       createExchangeOrder: jest.fn(),
       getExchangeOrderById: jest.fn(),
       getExchangeOrderByOrderId: jest.fn(),
+      getExchangeOrderByQuoteId: jest.fn(),
       updateOrderStatus: jest.fn(),
       updateOrderFinalAmount: jest.fn(),
       updateOrderExecutedAt: jest.fn(),

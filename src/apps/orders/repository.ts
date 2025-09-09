@@ -62,6 +62,19 @@ export class OrderRepository {
     }
   }
 
+  async getExchangeOrderByQuoteId(quoteId: string): Promise<ExchangeOrder | null> {
+    try {
+      const [order] = await db
+        .select()
+        .from(exchangeOrders)
+        .where(eq(exchangeOrders.quoteId, quoteId));
+      return order || null;
+    } catch (error) {
+      logger.error(`Failed to get exchange order by quote ID ${quoteId}:`, error);
+      throw error;
+    }
+  }
+
   async updateOrderStatus(
     id: string,
     status: 'quote_pending' | 'quote_expired' | 'processing' | 'completed' | 'failed' | 'cancelled'

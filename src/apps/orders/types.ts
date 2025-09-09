@@ -1,6 +1,7 @@
 // Exchange Order Confirmation/Response
 export interface ExchangeOrderConfirmation {
   quoteId: string;
+  idempotencyKey?: string;
   recipientInfo: {
     name: string;
     email: string;
