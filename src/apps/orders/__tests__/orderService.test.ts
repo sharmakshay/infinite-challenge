@@ -4,8 +4,8 @@ import type { ExchangeOrderConfirmation } from '../types';
 
 // Mock dependencies
 jest.mock('../repository');
-jest.mock('../onramp/service');
-jest.mock('../offramp/service');
+jest.mock('../../onramp/service');
+jest.mock('../../offramp/service');
 
 describe('OrderService Tests', () => {
   let orderService: OrderService;
