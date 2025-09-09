@@ -6,17 +6,20 @@ A comprehensive REST API that demonstrates USD → stablecoin → multi-currency
 
 - **Quote System**: Generate exchange quotes with real-time rates and fees
 - **Order Management**: Convert quotes to orders with recipient information
+- **Idempotency**: Duplicate order prevention with idempotency keys
 - **Stablecoin Conversion**: Automatic USD → stablecoin → local currency conversion
 - **Fee Engine**: Dynamic fee calculation based on amount and destination
+- **Display Formatting**: Human-readable amounts and fees for all currencies
+- **Provider Attribution**: Clear provider information for all fees
 - **Onramp Service**: Dedicated service for USD collection via Stripe/Circle
 - **Offramp Service**: Dedicated service for local currency payout via Wise/PayPal
 - **Provider Management**: Independent provider management with fallback strategies
 - **Exchange Rates**: Real-time currency conversion with caching
 - **Stablecoin Support**: USDC, USDT, and DAI stablecoin conversion
 - **Webhooks**: Async order status updates
-- **Validation**: Comprehensive request validation
+- **Validation**: Comprehensive request validation with minimum amounts
 - **Logging**: Structured logging with Winston
-- **Security**: Rate limiting, CORS, and helmet protection
+- **Security**: Rate limiting, CORS, helmet protection, and idempotency
 - **Code Quality**: Biome for linting and formatting
 
 ## 🏗️ Architecture
@@ -110,6 +113,12 @@ http://localhost:3000/api/v1
 ### Authentication
 Currently, the API doesn't require authentication for demo purposes. In production, implement JWT or API key authentication.
 
+### Idempotency
+The API supports idempotency to prevent duplicate operations:
+- **Order Creation**: Submitting the same quote multiple times returns the existing order
+- **Idempotency Keys**: Optional client-provided keys for additional duplicate prevention
+- **Database Constraints**: Unique constraints prevent duplicate orders at the database level
+
 ### Endpoints
 
 #### Quote Management
@@ -168,9 +177,21 @@ POST /quotes
   "exchangeRate": 0.85,
   "fees": {
     "internal": {
-      "baseFee": 25,
-      "currencyConversionFee": 15,
-      "total": 40
+      "total": 40,
+      "fees": [
+        {
+          "name": "base_fee",
+          "amount": 25,
+          "description": "Platform base fee",
+          "provider": "platform"
+        },
+        {
+          "name": "currency_conversion_fee",
+          "amount": 15,
+          "description": "Currency conversion fee",
+          "provider": "platform"
+        }
+      ]
     },
     "onramp": {
       "total": 0,
@@ -189,14 +210,43 @@ POST /quotes
     "total": 45,
     "totalPercentage": 0
   },
-  "stablecoinConversion": {
-    "stablecoin": "USDC",
-    "amount": 4955,
-    "rate": 1.0,
+  "display": {
+    "sourceAmount": "50.00 USD",
+    "destinationAmount": "42.50 EUR",
+    "exchangeRate": "0.85 EUR per USD",
     "fees": {
-      "conversion": 5,
-      "network": 2,
-      "total": 7
+      "internal": {
+        "total": "$0.40 USD",
+        "fees": [
+          {
+            "name": "base_fee",
+            "amount": "$0.25 USD",
+            "description": "Platform base fee",
+            "provider": "platform"
+          },
+          {
+            "name": "currency_conversion_fee",
+            "amount": "$0.15 USD",
+            "description": "Currency conversion fee",
+            "provider": "platform"
+          }
+        ]
+      },
+      "onramp": {
+        "total": "$0.00 USD",
+        "fees": []
+      },
+      "offramp": {
+        "total": "€0.05 EUR",
+        "fees": [
+          {
+            "name": "destination_fee",
+            "amount": "€0.05 EUR",
+            "provider": "platform"
+          }
+        ]
+      },
+      "total": "$0.45 USD"
     }
   },
   "estimatedDeliveryTime": "1-2 business days",
@@ -214,6 +264,7 @@ POST /orders
 ```json
 {
   "quoteId": "quote-123",
+  "idempotencyKey": "unique-key-123",
   "recipientInfo": {
     "name": "John Doe",
     "email": "john@example.com",
@@ -298,18 +349,23 @@ curl -X POST http://localhost:3000/api/v1/quotes \
   }'
 ```
 
+**Note:** Minimum source amount is $20.00 (2000 cents)
+
 2. **Confirm an order:**
 ```bash
 curl -X POST http://localhost:3000/api/v1/orders \
   -H "Content-Type: application/json" \
   -d '{
     "quoteId": "quote-123",
+    "idempotencyKey": "unique-key-123",
     "recipientInfo": {
       "name": "Test User",
       "email": "test@example.com"
     }
   }'
 ```
+
+**Note:** The `idempotencyKey` is optional but recommended for duplicate prevention
 
 3. **Get quote details:**
 ```bash
@@ -465,12 +521,13 @@ curl -X GET http://localhost:3000/api/v1/offramp/stablecoin/supported
 
 ## 🔒 Security Considerations
 
-1. **Input Validation**: All inputs are validated using Joi schemas
+1. **Input Validation**: All inputs are validated using Joi schemas with minimum amounts
 2. **Rate Limiting**: Implemented to prevent abuse
 3. **CORS**: Configured for cross-origin requests
 4. **Helmet**: Security headers for Express
-5. **Idempotency**: Prevents duplicate payments
+5. **Idempotency**: Prevents duplicate orders and payments with database constraints
 6. **Webhook Signatures**: Verify webhook authenticity
+7. **Exchange Validation**: Prevents unviable exchanges with negative amounts
 
 ## 📝 Development Notes
 
@@ -549,9 +606,11 @@ src/
 5. **Service Orchestration**: Order service orchestrates onramp/offramp services for complete exchange flow
 6. **Async Processing**: Non-blocking order processing with webhooks
 7. **Fee Engine**: Configurable fee calculation based on multiple factors including stablecoin costs
-8. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
-9. **Error Handling**: Comprehensive error handling with proper HTTP status codes
-10. **Code Quality**: Biome for consistent code formatting and linting
+8. **Display Formatting**: Human-readable amounts and fees for better user experience
+9. **Idempotency**: Duplicate prevention with database constraints and client-side keys
+10. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
+11. **Error Handling**: Comprehensive error handling with proper HTTP status codes
+12. **Code Quality**: Biome for consistent code formatting and linting
 
 ## 🤝 Contributing
 
