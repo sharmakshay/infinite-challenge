@@ -214,6 +214,13 @@ export class OrderService {
         },
       });
 
+      // Update destination_fee provider with the actual offramp provider used
+      await this.repository.updateFeeProvider(
+        quote.quoteId,
+        'destination_fee',
+        offrampResult.provider
+      );
+
       // Update order with final amounts
       await this.repository.updateOrderFinalAmount(orderId, offrampResult.amount);
 

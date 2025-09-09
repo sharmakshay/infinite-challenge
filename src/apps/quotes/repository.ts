@@ -141,4 +141,31 @@ export class QuoteRepository {
       throw error;
     }
   }
+
+  async updateFeeProvider(
+    exchangeQuoteId: string,
+    feeName: string,
+    provider: string
+  ): Promise<void> {
+    try {
+      await db
+        .update(feeBreakdowns)
+        .set({ provider })
+        .where(
+          and(
+            eq(feeBreakdowns.exchangeQuoteId, exchangeQuoteId),
+            eq(feeBreakdowns.feeName, feeName)
+          )
+        );
+
+      logger.info(`Updated fee provider for ${feeName} to ${provider}`, {
+        exchangeQuoteId,
+        feeName,
+        provider,
+      });
+    } catch (error) {
+      logger.error('Failed to update fee provider:', error);
+      throw error;
+    }
+  }
 }

@@ -34,6 +34,7 @@ describe('OrderService Tests', () => {
       getOfframpTransactionsByExchangeOrderId: jest.fn(),
       createWebhookEvent: jest.fn(),
       getWebhookEventsByExchangeOrderId: jest.fn(),
+      updateFeeProvider: jest.fn(),
     } as jest.Mocked<OrderRepository>;
 
     orderService = new OrderService(mockRepository);

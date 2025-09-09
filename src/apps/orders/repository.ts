@@ -21,7 +21,7 @@ import {
   webhookEvents,
 } from '@/shared/db/schema';
 import { logger } from '@/shared/utils/logger';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 export class OrderRepository {
   // Exchange Order operations
@@ -320,6 +320,34 @@ export class OrderRepository {
         `Failed to get offramp transactions for exchange order ${exchangeOrderId}:`,
         error
       );
+      throw error;
+    }
+  }
+
+  // Fee operations
+  async updateFeeProvider(
+    exchangeQuoteId: string,
+    feeName: string,
+    provider: string
+  ): Promise<void> {
+    try {
+      await db
+        .update(feeBreakdowns)
+        .set({ provider })
+        .where(
+          and(
+            eq(feeBreakdowns.exchangeQuoteId, exchangeQuoteId),
+            eq(feeBreakdowns.feeName, feeName)
+          )
+        );
+
+      logger.info(`Updated fee provider for ${feeName} to ${provider}`, {
+        exchangeQuoteId,
+        feeName,
+        provider,
+      });
+    } catch (error) {
+      logger.error('Failed to update fee provider:', error);
       throw error;
     }
   }

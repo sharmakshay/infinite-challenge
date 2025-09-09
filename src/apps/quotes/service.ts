@@ -263,7 +263,7 @@ export class QuoteService {
       provider: stablecoinConversion.provider,
     });
 
-    // Create offramp fee record
+    // Create offramp fee record (provider will be updated when offramp provider is selected)
     await this.repository.createFeeRecord({
       exchangeQuoteId: quoteId,
       feeType: 'offramp',
@@ -271,6 +271,7 @@ export class QuoteService {
       amount: displayDestinationFee,
       currency: destinationCurrency,
       description: 'Destination country fee',
+      provider: 'pending_offramp_selection',
     });
   }
 
