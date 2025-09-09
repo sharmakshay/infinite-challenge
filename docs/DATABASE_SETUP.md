@@ -1,6 +1,6 @@
 # Database Setup Guide
 
-This guide explains how to set up the PostgreSQL database for the Cross-Border Payment API using Drizzle ORM.
+This guide explains how to set up the PostgreSQL database for the Cross-Border Exchange API using Drizzle ORM.
 
 ## Prerequisites
 
@@ -12,10 +12,10 @@ This guide explains how to set up the PostgreSQL database for the Cross-Border P
 
 The application uses the following main tables:
 
-- **payments**: Core payment information
+- **exchange_quotes**: Quote information and rates
+- **exchange_orders**: Order information and status
 - **fee_breakdowns**: Detailed fee calculations
 - **recipient_info**: Recipient details and address
-- **payment_metadata**: Additional payment metadata
 - **webhook_events**: Webhook delivery tracking
 - **onramp_transactions**: USD collection transactions
 - **offramp_transactions**: Local currency payout transactions
@@ -39,7 +39,7 @@ cp env.example .env
 Update the `DATABASE_URL` in your `.env` file:
 
 ```env
-DATABASE_URL=postgresql://username:password@localhost:5432/payment_api
+DATABASE_URL=postgresql://username:password@localhost:5432/exchange_api
 ```
 
 ### 3. Create Database
@@ -47,7 +47,7 @@ DATABASE_URL=postgresql://username:password@localhost:5432/payment_api
 Create a PostgreSQL database:
 
 ```sql
-CREATE DATABASE payment_api;
+CREATE DATABASE exchange_api;
 ```
 
 ### 4. Run Migrations
@@ -163,15 +163,20 @@ NODE_ENV=production
 
 ## Schema Overview
 
-### Payments Table
-- Stores core payment information
-- Tracks status and amounts
-- Links to all related data
+### Exchange Quotes Table
+- Stores quote information and rates
+- Tracks quote status and expiration
+- Links to fee breakdowns
+
+### Exchange Orders Table
+- Stores order information and status
+- Links to quotes and recipient info
+- Tracks execution details
 
 ### Fee Breakdowns
 - Detailed fee calculations
 - Separate table for normalization
-- Links to payments via foreign key
+- Links to quotes via foreign key
 
 ### Transaction Tables
 - Separate tables for onramp/offramp
@@ -183,4 +188,4 @@ NODE_ENV=production
 - Enables retry logic
 - Audit trail for notifications
 
-This setup provides a robust foundation for payment processing with full audit trails and detailed transaction tracking.
+This setup provides a robust foundation for exchange processing with full audit trails and detailed transaction tracking.

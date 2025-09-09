@@ -1,9 +1,207 @@
 {
-  "id": "b66d0b8d-48bc-47ca-ab46-3c670cdd0956",
+  "id": "bfe4d0b5-47bf-40ea-a54b-813b375f58d4",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.exchange_orders": {
+      "name": "exchange_orders",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote_id": {
+          "name": "quote_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "exchange_order_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'processing'"
+        },
+        "final_destination_amount": {
+          "name": "final_destination_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "executed_at": {
+          "name": "executed_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "exchange_orders_quote_id_exchange_quotes_id_fk": {
+          "name": "exchange_orders_quote_id_exchange_quotes_id_fk",
+          "tableFrom": "exchange_orders",
+          "tableTo": "exchange_quotes",
+          "columnsFrom": [
+            "quote_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "exchange_orders_order_id_unique": {
+          "name": "exchange_orders_order_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "order_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.exchange_quotes": {
+      "name": "exchange_quotes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "quote_id": {
+          "name": "quote_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "quote_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "source_amount": {
+          "name": "source_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "destination_currency": {
+          "name": "destination_currency",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "destination_country": {
+          "name": "destination_country",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exchange_rate": {
+          "name": "exchange_rate",
+          "type": "numeric(10, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "destination_amount": {
+          "name": "destination_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estimated_delivery_time": {
+          "name": "estimated_delivery_time",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_usd_amount": {
+          "name": "net_usd_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "net_destination_amount": {
+          "name": "net_destination_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "exchange_quotes_quote_id_unique": {
+          "name": "exchange_quotes_quote_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "quote_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.fee_breakdowns": {
       "name": "fee_breakdowns",
       "schema": "",
@@ -15,41 +213,48 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "payment_id": {
-          "name": "payment_id",
+        "exchange_quote_id": {
+          "name": "exchange_quote_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "base_fee": {
-          "name": "base_fee",
+        "fee_type": {
+          "name": "fee_type",
+          "type": "fee_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_name": {
+          "name": "fee_name",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "currency_conversion_fee": {
-          "name": "currency_conversion_fee",
-          "type": "integer",
+        "currency": {
+          "name": "currency",
+          "type": "varchar(3)",
           "primaryKey": false,
           "notNull": true
         },
-        "destination_fee": {
-          "name": "destination_fee",
-          "type": "integer",
+        "provider": {
+          "name": "provider",
+          "type": "varchar(50)",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "total_fee": {
-          "name": "total_fee",
-          "type": "integer",
+        "description": {
+          "name": "description",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true
-        },
-        "total_fee_percentage": {
-          "name": "total_fee_percentage",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -61,12 +266,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "fee_breakdowns_payment_id_payments_id_fk": {
-          "name": "fee_breakdowns_payment_id_payments_id_fk",
+        "fee_breakdowns_exchange_quote_id_exchange_quotes_id_fk": {
+          "name": "fee_breakdowns_exchange_quote_id_exchange_quotes_id_fk",
           "tableFrom": "fee_breakdowns",
-          "tableTo": "payments",
+          "tableTo": "exchange_quotes",
           "columnsFrom": [
-            "payment_id"
+            "exchange_quote_id"
           ],
           "columnsTo": [
             "id"
@@ -92,8 +297,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "payment_id": {
-          "name": "payment_id",
+        "exchange_order_id": {
+          "name": "exchange_order_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -163,12 +368,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "offramp_transactions_payment_id_payments_id_fk": {
-          "name": "offramp_transactions_payment_id_payments_id_fk",
+        "offramp_transactions_exchange_order_id_exchange_orders_id_fk": {
+          "name": "offramp_transactions_exchange_order_id_exchange_orders_id_fk",
           "tableFrom": "offramp_transactions",
-          "tableTo": "payments",
+          "tableTo": "exchange_orders",
           "columnsFrom": [
-            "payment_id"
+            "exchange_order_id"
           ],
           "columnsTo": [
             "id"
@@ -194,8 +399,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "payment_id": {
-          "name": "payment_id",
+        "exchange_order_id": {
+          "name": "exchange_order_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -253,12 +458,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "onramp_transactions_payment_id_payments_id_fk": {
-          "name": "onramp_transactions_payment_id_payments_id_fk",
+        "onramp_transactions_exchange_order_id_exchange_orders_id_fk": {
+          "name": "onramp_transactions_exchange_order_id_exchange_orders_id_fk",
           "tableFrom": "onramp_transactions",
-          "tableTo": "payments",
+          "tableTo": "exchange_orders",
           "columnsFrom": [
-            "payment_id"
+            "exchange_order_id"
           ],
           "columnsTo": [
             "id"
@@ -269,151 +474,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.payment_metadata": {
-      "name": "payment_metadata",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "payment_id": {
-          "name": "payment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "payment_metadata_payment_id_payments_id_fk": {
-          "name": "payment_metadata_payment_id_payments_id_fk",
-          "tableFrom": "payment_metadata",
-          "tableTo": "payments",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.payments": {
-      "name": "payments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "payment_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "amount": {
-          "name": "amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "destination_currency": {
-          "name": "destination_currency",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "destination_amount": {
-          "name": "destination_amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "exchange_rate": {
-          "name": "exchange_rate",
-          "type": "numeric(10, 6)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "estimated_delivery_time": {
-          "name": "estimated_delivery_time",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "payments_idempotency_key_unique": {
-          "name": "payments_idempotency_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "idempotency_key"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -429,8 +489,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "payment_id": {
-          "name": "payment_id",
+        "exchange_order_id": {
+          "name": "exchange_order_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -469,12 +529,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "recipient_info_payment_id_payments_id_fk": {
-          "name": "recipient_info_payment_id_payments_id_fk",
+        "recipient_info_exchange_order_id_exchange_orders_id_fk": {
+          "name": "recipient_info_exchange_order_id_exchange_orders_id_fk",
           "tableFrom": "recipient_info",
-          "tableTo": "payments",
+          "tableTo": "exchange_orders",
           "columnsFrom": [
-            "payment_id"
+            "exchange_order_id"
           ],
           "columnsTo": [
             "id"
@@ -500,8 +560,8 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "payment_id": {
-          "name": "payment_id",
+        "exchange_order_id": {
+          "name": "exchange_order_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -553,12 +613,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "webhook_events_payment_id_payments_id_fk": {
-          "name": "webhook_events_payment_id_payments_id_fk",
+        "webhook_events_exchange_order_id_exchange_orders_id_fk": {
+          "name": "webhook_events_exchange_order_id_exchange_orders_id_fk",
           "tableFrom": "webhook_events",
-          "tableTo": "payments",
+          "tableTo": "exchange_orders",
           "columnsFrom": [
-            "payment_id"
+            "exchange_order_id"
           ],
           "columnsTo": [
             "id"
@@ -575,14 +635,34 @@
     }
   },
   "enums": {
-    "public.payment_status": {
-      "name": "payment_status",
+    "public.exchange_order_status": {
+      "name": "exchange_order_status",
       "schema": "public",
       "values": [
-        "pending",
+        "quote_pending",
+        "quote_expired",
         "processing",
         "completed",
         "failed",
+        "cancelled"
+      ]
+    },
+    "public.fee_type": {
+      "name": "fee_type",
+      "schema": "public",
+      "values": [
+        "internal",
+        "onramp",
+        "offramp"
+      ]
+    },
+    "public.quote_status": {
+      "name": "quote_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "expired",
+        "confirmed",
         "cancelled"
       ]
     }

@@ -1,5 +1,5 @@
 // Common types that can be shared across different apps
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   message?: string;
@@ -40,5 +40,31 @@ export interface ErrorDetails {
   code: string;
   message: string;
   field?: string;
-  value?: any;
+  value?: unknown;
+}
+
+export interface FeeBreakdown {
+  internal: {
+    baseFee: number;
+    currencyConversionFee: number;
+    total: number;
+  };
+  onramp: {
+    total: number;
+    fees: Array<{
+      name: string;
+      amount: number;
+      provider: string;
+    }>;
+  };
+  offramp: {
+    total: number;
+    fees: Array<{
+      name: string;
+      amount: number;
+      provider: string;
+    }>;
+  };
+  total: number;
+  totalPercentage: number;
 }

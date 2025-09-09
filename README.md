@@ -1,17 +1,17 @@
-# Cross-Border Payment API
+# Cross-Border Exchange API
 
-A comprehensive REST API that demonstrates USD → multi-currency payout flow with a sophisticated fee engine, idempotency handling, and webhook support.
+A comprehensive REST API that demonstrates USD → multi-currency exchange flow with quote generation, order management, sophisticated fee engine, and webhook support.
 
 ## 🚀 Features
 
-- **Payment Flow**: Accept USD payments and payout in user's chosen currency
+- **Quote System**: Generate exchange quotes with real-time rates and fees
+- **Order Management**: Convert quotes to orders with recipient information
 - **Fee Engine**: Dynamic fee calculation based on amount and destination
 - **Mock Integrations**:
   - Onramp: Stripe/Circle for USD collection
   - Offramp: Wise/PayPal for local currency payout
-- **Idempotency**: Handle duplicate payment requests safely
-- **Webhooks**: Async payment status updates
 - **Exchange Rates**: Real-time currency conversion with caching
+- **Webhooks**: Async order status updates
 - **Validation**: Comprehensive request validation
 - **Logging**: Structured logging with Winston
 - **Security**: Rate limiting, CORS, and helmet protection
@@ -21,30 +21,31 @@ A comprehensive REST API that demonstrates USD → multi-currency payout flow wi
 
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Client App    │───▶│  Payment API    │───▶│  External APIs  │
+│   Client App    │───▶│  Exchange API   │───▶│  External APIs  │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
                               │
                               ▼
                        ┌─────────────────┐
-                       │   Redis Cache   │
-                       │  (Idempotency)  │
+                       │   PostgreSQL    │
+                       │  (Persistence)  │
                        └─────────────────┘
 ```
 
-### Payment Flow
-1. **Request Validation** → Validate payment request
-2. **Idempotency Check** → Check for duplicate requests
-3. **Fee Calculation** → Calculate fees based on amount/destination
-4. **Exchange Rate** → Get current exchange rate
-5. **USD Collection** → Collect USD via onramp provider
-6. **Local Payout** → Payout in local currency via offramp provider
-7. **Status Updates** → Send webhook notifications
+### Exchange Flow
+1. **Quote Generation** → Create exchange quote with rates and fees
+2. **Quote Validation** → Validate quote before order creation
+3. **Order Confirmation** → Convert quote to order with recipient info
+4. **Fee Calculation** → Calculate fees based on amount/destination
+5. **Exchange Rate** → Get current exchange rate
+6. **USD Collection** → Collect USD via onramp provider
+7. **Local Payout** → Payout in local currency via offramp provider
+8. **Status Updates** → Send webhook notifications
 
 ## 🛠️ Setup Instructions
 
 ### Prerequisites
 - Node.js 18+
-- Redis server
+- PostgreSQL 12+
 - npm or yarn
 
 ### Installation
@@ -62,21 +63,28 @@ cp env.example .env
 # Edit .env with your configuration
 ```
 
-3. **Start Redis**
+3. **Start PostgreSQL**
 ```bash
 # macOS with Homebrew
-brew install redis
-brew services start redis
+brew install postgresql
+brew services start postgresql
 
 # Ubuntu/Debian
-sudo apt-get install redis-server
-sudo systemctl start redis
+sudo apt-get install postgresql postgresql-contrib
+sudo systemctl start postgresql
 
 # Docker
-docker run -d -p 6379:6379 redis:alpine
+docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=password postgres:15
 ```
 
-4. **Start the application**
+4. **Run database migrations**
+```bash
+# Generate and run migrations
+npm run db:generate
+npm run db:migrate
+```
+
+5. **Start the application**
 ```bash
 # Development
 npm run dev
@@ -100,18 +108,76 @@ Currently, the API doesn't require authentication for demo purposes. In producti
 
 ### Endpoints
 
-#### 1. Create Payment
+#### 1. Create Quote
 ```http
-POST /payments
+POST /quotes
 ```
 
 **Request Body:**
 ```json
 {
-  "idempotencyKey": "unique-key-123",
-  "amount": 5000,
+  "sourceAmount": 5000,
   "destinationCurrency": "EUR",
-  "destinationCountry": "DE",
+  "destinationCountry": "DE"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "quoteId": "quote-123",
+    "status": "active",
+    "sourceAmount": 5000,
+    "destinationCurrency": "EUR",
+    "destinationAmount": 4250,
+    "exchangeRate": 0.85,
+    "estimatedDeliveryTime": "1-2 business days",
+    "fees": {
+      "internal": {
+        "baseFee": 25,
+        "currencyConversionFee": 15,
+        "total": 40
+      },
+      "onramp": {
+        "total": 20,
+        "fees": [
+          {
+            "name": "stripe_fee",
+            "amount": 20,
+            "provider": "stripe"
+          }
+        ]
+      },
+      "offramp": {
+        "total": 5,
+        "fees": [
+          {
+            "name": "wise_fee",
+            "amount": 5,
+            "provider": "wise"
+          }
+        ]
+      },
+      "total": 65,
+      "totalPercentage": 1.3
+    },
+    "expiresAt": "2024-01-15T10:35:00Z",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### 2. Confirm Order
+```http
+POST /orders
+```
+
+**Request Body:**
+```json
+{
+  "quoteId": "quote-123",
   "recipientInfo": {
     "name": "John Doe",
     "email": "john@example.com",
@@ -123,71 +189,23 @@ POST /payments
       "postalCode": "10115",
       "country": "DE"
     }
-  },
-  "metadata": {
-    "orderId": "order-123",
-    "customerId": "cust-456"
   }
 }
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "id": "uuid-123",
-    "status": "pending",
-    "amount": 5000,
-    "destinationCurrency": "EUR",
-    "destinationAmount": 4250,
-    "fees": {
-      "baseFee": 25,
-      "currencyConversionFee": 15,
-      "destinationFee": 5,
-      "totalFee": 45,
-      "totalFeePercentage": 0.9
-    },
-    "exchangeRate": 0.85,
-    "estimatedDeliveryTime": "1-2 business days",
-    "createdAt": "2024-01-15T10:30:00Z",
-    "updatedAt": "2024-01-15T10:30:00Z"
-  }
-}
-```
-
-#### 2. Get Fee Estimate
+#### 3. Get Quote Details
 ```http
-POST /payments/estimate
+GET /quotes/{quoteId}
 ```
 
-**Request Body:**
-```json
-{
-  "amount": 5000,
-  "currency": "EUR",
-  "country": "DE"
-}
-```
-
-#### 3. Get Supported Currencies
+#### 4. Get Order Status
 ```http
-GET /payments/currencies/supported
+GET /orders/{orderId}
 ```
 
-#### 4. Get Payment Status
+#### 5. Get Supported Currencies
 ```http
-GET /payments/{paymentId}
-```
-
-#### 5. Webhook Configuration
-```http
-GET /webhooks/config
-```
-
-#### 6. Test Webhook
-```http
-POST /webhooks/test
+GET /quotes/currencies/supported
 ```
 
 ### Health Checks
@@ -204,7 +222,7 @@ GET /health/ready
 |----------|-------------|---------|
 | `PORT` | Server port | 3000 |
 | `NODE_ENV` | Environment | development |
-| `REDIS_URL` | Redis connection URL | redis://localhost:6379 |
+| `DATABASE_URL` | PostgreSQL connection URL | postgresql://localhost:5432/exchange_api |
 | `BASE_FEE_PERCENTAGE` | Base fee percentage | 0.5 |
 | `MIN_FEE_USD` | Minimum fee in USD | 1.00 |
 | `MAX_FEE_USD` | Maximum fee in USD | 50.00 |
@@ -228,15 +246,23 @@ GET /health/ready
 
 ### Manual Testing with curl
 
-1. **Create a payment:**
+1. **Create a quote:**
 ```bash
-curl -X POST http://localhost:3000/api/v1/payments \
+curl -X POST http://localhost:3000/api/v1/quotes \
   -H "Content-Type: application/json" \
   -d '{
-    "idempotencyKey": "test-123",
-    "amount": 5000,
+    "sourceAmount": 5000,
     "destinationCurrency": "EUR",
-    "destinationCountry": "DE",
+    "destinationCountry": "DE"
+  }'
+```
+
+2. **Confirm an order:**
+```bash
+curl -X POST http://localhost:3000/api/v1/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "quoteId": "quote-123",
     "recipientInfo": {
       "name": "Test User",
       "email": "test@example.com"
@@ -244,25 +270,9 @@ curl -X POST http://localhost:3000/api/v1/payments \
   }'
 ```
 
-2. **Get fee estimate:**
+3. **Get quote details:**
 ```bash
-curl -X POST http://localhost:3000/api/v1/payments/estimate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 5000,
-    "currency": "EUR",
-    "country": "DE"
-  }'
-```
-
-3. **Test webhook:**
-```bash
-curl -X POST http://localhost:3000/api/v1/webhooks/test \
-  -H "Content-Type: application/json" \
-  -d '{
-    "event_type": "payment.completed",
-    "payload": {"id": "test-123"}
-  }'
+curl -X GET http://localhost:3000/api/v1/quotes/quote-123
 ```
 
 ## 🚀 Production Scaling Approach
@@ -270,20 +280,20 @@ curl -X POST http://localhost:3000/api/v1/webhooks/test \
 ### 1. Infrastructure Scaling
 
 **Database Layer:**
-- Replace in-memory storage with PostgreSQL/MySQL
+- PostgreSQL with connection pooling
 - Implement database sharding for high volume
-- Use read replicas for payment status queries
+- Use read replicas for quote and order queries
 - Implement connection pooling
 
 **Caching Strategy:**
-- Redis cluster for idempotency and session data
-- CDN for static content
 - Application-level caching for exchange rates
+- CDN for static content
+- Database query result caching
 
 **Message Queue:**
 - Implement RabbitMQ/Apache Kafka for async processing
-- Separate queues for different payment stages
-- Dead letter queues for failed payments
+- Separate queues for different exchange stages
+- Dead letter queues for failed orders
 - Retry mechanisms with exponential backoff
 
 ### 2. Application Scaling
@@ -291,14 +301,14 @@ curl -X POST http://localhost:3000/api/v1/webhooks/test \
 **Microservices Architecture:**
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│  Payment API    │    │  Fee Service    │    │ Exchange Rate   │
+│  Exchange API   │    │  Quote Service  │    │ Exchange Rate   │
 │   (Gateway)     │    │                 │    │    Service      │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
          │                       │                       │
          ▼                       ▼                       ▼
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│  Onramp Service │    │ Offramp Service │    │ Notification    │
-│                 │    │                 │    │    Service      │
+│  Order Service  │    │  Onramp Service │    │ Offramp Service │
+│                 │    │                 │    │                 │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
@@ -386,22 +396,41 @@ curl -X POST http://localhost:3000/api/v1/webhooks/test \
 ```
 src/
 ├── index.ts              # Application entry point
-├── types/                # TypeScript interfaces
-├── services/             # Business logic
-│   ├── paymentService.ts
-│   ├── feeEngine.ts
-│   ├── exchangeRateService.ts
-│   └── idempotencyService.ts
-├── providers/            # External service integrations
-│   └── mockProviders.ts
-├── routes/               # API routes
-│   ├── paymentRoutes.ts
-│   ├── webhookRoutes.ts
-│   └── healthRoutes.ts
-├── middleware/           # Express middleware
-│   └── errorHandler.ts
-└── utils/                # Utility functions
-    └── logger.ts
+├── apps/                 # Domain-driven design structure
+│   ├── quotes/           # Quote domain
+│   │   ├── index.ts
+│   │   ├── service.ts
+│   │   ├── repository.ts
+│   │   ├── routes.ts
+│   │   └── types.ts
+│   ├── orders/           # Order domain
+│   │   ├── index.ts
+│   │   ├── service.ts
+│   │   ├── repository.ts
+│   │   ├── routes.ts
+│   │   └── types.ts
+│   ├── health/           # Health check domain
+│   │   ├── index.ts
+│   │   └── routes.ts
+│   └── index.ts          # All apps exports
+├── shared/               # Shared infrastructure
+│   ├── db/               # Database layer
+│   │   ├── schema.ts
+│   │   └── connection.ts
+│   ├── services/         # Shared services
+│   │   ├── exchangeRateService.ts
+│   │   ├── feeEngine.ts
+│   │   └── paymentService.ts
+│   ├── providers/        # External service integrations
+│   │   ├── onramp.ts
+│   │   └── offramp.ts
+│   ├── middleware/       # Express middleware
+│   │   └── errorHandler.ts
+│   ├── types/            # Shared types
+│   │   └── index.ts
+│   └── utils/            # Utility functions
+│       └── logger.ts
+└── index.ts              # Application entry point
 ```
 
 ### Development Tools
@@ -412,12 +441,13 @@ src/
 
 ### Key Design Decisions
 
-1. **Idempotency**: Uses Redis for idempotency key storage
+1. **Domain-Driven Design**: Clean separation of concerns with quotes, orders, and health domains
 2. **Provider Abstraction**: Interface-based design for easy provider switching
-3. **Async Processing**: Non-blocking payment processing with webhooks
+3. **Async Processing**: Non-blocking order processing with webhooks
 4. **Fee Engine**: Configurable fee calculation based on multiple factors
-5. **Error Handling**: Comprehensive error handling with proper HTTP status codes
-6. **Code Quality**: Biome for consistent code formatting and linting
+5. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
+6. **Error Handling**: Comprehensive error handling with proper HTTP status codes
+7. **Code Quality**: Biome for consistent code formatting and linting
 
 ## 🤝 Contributing
 

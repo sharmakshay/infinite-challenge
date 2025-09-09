@@ -1,10 +1,10 @@
-# Cross-Border Payment API - System Architecture
+# Cross-Border Exchange API - System Architecture
 
 ## 🏗️ High-Level Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
-│                           Cross-Border Payment API                              │
+│                           Cross-Border Exchange API                            │
 │                              (Node.js/TypeScript)                              │
 └─────────────────────────────────────────────────────────────────────────────────┘
                                     │
@@ -12,24 +12,24 @@
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                                API Layer                                        │
 ├─────────────────┬─────────────────┬─────────────────┬─────────────────────────┤
-│   Health Routes │  Payment Routes │  Webhook Routes │     Error Handler       │
+│   Health Routes │   Quote Routes  │  Order Routes   │     Error Handler       │
 │                 │                 │                 │                         │
-│ • /health       │ • POST /payments│ • POST /updates │ • Global error handling │
-│ • /ready        │ • GET /:id      │ • POST /test    │ • Request validation    │
-│ • /live         │ • POST /estimate│ • GET /config   │ • Response formatting   │
-│                 │ • GET /currencies│                │                         │
+│ • /health       │ • POST /quotes  │ • POST /orders  │ • Global error handling │
+│ • /ready        │ • GET /:id      │ • GET /:id      │ • Request validation    │
+│ • /live         │ • GET /currencies│                │ • Response formatting   │
+│                 │                 │                 │                         │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                              Service Layer                                      │
 ├─────────────────┬─────────────────┬─────────────────┬─────────────────────────┤
-│  Payment Service│   Fee Engine    │ Exchange Rate   │  Idempotency Service    │
-│                 │                 │    Service      │                         │
-│ • Orchestrates  │ • Base fees     │ • Real-time     │ • Redis-based storage   │
-│   payment flow  │ • Currency fees │   rates         │ • 24h TTL               │
-│ • Async process │ • Country fees  │ • Caching       │ • Duplicate prevention  │
-│ • Webhook events│ • Configurable  │ • Fallback      │ • Fast lookups          │
+│  Quote Service  │  Order Service  │   Fee Engine    │ Exchange Rate Service   │
+│                 │                 │                 │                         │
+│ • Generate      │ • Confirm       │ • Base fees     │ • Real-time rates       │
+│   quotes        │   orders        │ • Currency fees │ • Caching               │
+│ • Validate      │ • Process       │ • Country fees  │ • Fallback              │
+│   quotes        │   payments      │ • Configurable  │ • 5min TTL              │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
                                     │
                                     ▼
@@ -49,12 +49,12 @@
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                            External Dependencies                               │
 ├─────────────────┬─────────────────┬─────────────────┬─────────────────────────┤
-│     Redis       │  Exchange Rate  │   Logging       │    Environment          │
+│   PostgreSQL    │  Exchange Rate  │   Logging       │    Environment          │
 │                 │      API        │                 │                         │
-│ • Idempotency   │ • Real-time     │ • Winston       │ • Configuration         │
-│ • Caching       │   rates         │ • Structured    │ • Feature flags         │
-│ • Session data  │ • Mock/Real     │ • JSON format   │ • Secrets management    │
-│ • 24h TTL       │ • 5min cache    │ • Error tracking│ • Development/Prod      │
+│ • Persistence   │ • Real-time     │ • Winston       │ • Configuration         │
+│ • Quotes        │   rates         │ • Structured    │ • Feature flags         │
+│ • Orders        │ • Mock/Real     │ • JSON format   │ • Secrets management    │
+│ • Transactions  │ • 5min cache    │ • Error tracking│ • Development/Prod      │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
 ```
 
@@ -67,14 +67,18 @@ This project follows Domain-Driven Design (DDD) principles with clean separation
 ```
 src/
 ├── apps/                          # Application domains
-│   ├── payment/                   # Payment domain
+│   ├── quotes/                    # Quote domain
 │   │   ├── index.ts              # Domain exports
-│   │   ├── service.ts            # Payment business logic
-│   │   ├── repository.ts         # Payment data access
-│   │   ├── routes.ts             # Payment API routes
-│   │   ├── webhookRoutes.ts      # Webhook handling
-│   │   ├── types.ts              # Payment-specific types
-│   │   └── providers.ts          # Payment providers (Stripe, Circle, etc.)
+│   │   ├── service.ts            # Quote business logic
+│   │   ├── repository.ts         # Quote data access
+│   │   ├── routes.ts             # Quote API routes
+│   │   └── types.ts              # Quote-specific types
+│   ├── orders/                    # Order domain
+│   │   ├── index.ts              # Domain exports
+│   │   ├── service.ts            # Order business logic
+│   │   ├── repository.ts         # Order data access
+│   │   ├── routes.ts             # Order API routes
+│   │   └── types.ts              # Order-specific types
 │   ├── health/                   # Health check domain
 │   │   ├── index.ts              # Domain exports
 │   │   └── routes.ts             # Health check routes
@@ -86,7 +90,10 @@ src/
 │   ├── services/                 # Shared services
 │   │   ├── exchangeRateService.ts
 │   │   ├── feeEngine.ts
-│   │   └── idempotencyService.ts
+│   │   └── paymentService.ts
+│   ├── providers/                # External service integrations
+│   │   ├── onramp.ts            # Onramp providers (Stripe, Circle)
+│   │   └── offramp.ts           # Offramp providers (Wise, PayPal)
 │   ├── middleware/               # Express middleware
 │   │   └── errorHandler.ts
 │   ├── utils/                    # Utility functions
@@ -98,67 +105,77 @@ src/
 
 ### Domain Principles
 
-#### 1. Payment Domain (`src/apps/payment/`)
-- **Single Responsibility**: Handles all payment-related functionality
-- **Encapsulation**: All payment logic contained within the domain
+#### 1. Quote Domain (`src/apps/quotes/`)
+- **Single Responsibility**: Handles all quote-related functionality
+- **Encapsulation**: All quote logic contained within the domain
 - **Dependencies**: Uses shared services but doesn't expose internal details
 
 **Components:**
-- `service.ts`: Core business logic for payment processing
-- `repository.ts`: Data access layer for payment persistence
-- `routes.ts`: HTTP API endpoints for payment operations
-- `webhookRoutes.ts`: Webhook handling for payment events
-- `types.ts`: Payment-specific type definitions
-- `providers.ts`: External payment provider implementations
+- `service.ts`: Core business logic for quote generation and validation
+- `repository.ts`: Data access layer for quote persistence
+- `routes.ts`: HTTP API endpoints for quote operations
+- `types.ts`: Quote-specific type definitions
 
-#### 2. Health Domain (`src/apps/health/`)
+#### 2. Order Domain (`src/apps/orders/`)
+- **Single Responsibility**: Handles all order-related functionality
+- **Encapsulation**: All order logic contained within the domain
+- **Dependencies**: Uses shared services and quote domain
+
+**Components:**
+- `service.ts`: Core business logic for order processing
+- `repository.ts`: Data access layer for order persistence
+- `routes.ts`: HTTP API endpoints for order operations
+- `types.ts`: Order-specific type definitions
+
+#### 3. Health Domain (`src/apps/health/`)
 - **Single Responsibility**: Handles system health monitoring
 - **Simplicity**: Lightweight health check functionality
 
 **Components:**
 - `routes.ts`: Health check endpoints (/, /ready, /live)
 
-#### 3. Shared Infrastructure (`src/shared/`)
+#### 4. Shared Infrastructure (`src/shared/`)
 - **Reusability**: Common functionality used across domains
 - **Separation**: Infrastructure concerns separated from business logic
 
 **Components:**
 - `db/`: Database schema and connection management
-- `services/`: Shared business services (fee engine, exchange rates, etc.)
+- `services/`: Shared business services (fee engine, exchange rates, payment processing)
+- `providers/`: External service integrations (onramp/offramp providers)
 - `middleware/`: Express middleware for cross-cutting concerns
 - `utils/`: Utility functions and helpers
 - `types/`: Common type definitions
 
-## 🔄 Payment Flow Architecture
+## 🔄 Exchange Flow Architecture
 
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Client App    │───▶│  Payment API    │───▶│  External APIs  │
+│   Client App    │───▶│  Exchange API   │───▶│  External APIs  │
 │                 │    │                 │    │                 │
-│ • Sends payment │    │ • Validates     │    │ • Stripe/Circle │
-│   request       │    │ • Checks        │    │ • Wise/PayPal   │
-│ • Idempotency   │    │   idempotency   │    │ • Exchange APIs │
-│   key           │    │ • Calculates    │    │                 │
-│                 │    │   fees          │    │                 │
+│ • Requests      │    │ • Generates     │    │ • Stripe/Circle │
+│   quote         │    │   quotes        │    │ • Wise/PayPal   │
+│ • Confirms      │    │ • Validates     │    │ • Exchange APIs │
+│   order         │    │   orders        │    │                 │
+│                 │    │ • Processes     │    │                 │
+│                 │    │   payments      │    │                 │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
                               │
                               ▼
                        ┌─────────────────┐
-                       │   Redis Cache   │
-                       │  (Idempotency)  │
+                       │   PostgreSQL    │
+                       │  (Persistence)  │
                        └─────────────────┘
 ```
 
 ## 📊 Data Flow Sequence
 
 ```
-1. Request Validation
+1. Quote Generation
    ┌─────────────────┐
    │ Client Request  │
-   │ • idempotencyKey│
-   │ • amount        │
+   │ • sourceAmount  │
    │ • currency      │
-   │ • recipientInfo │
+   │ • country       │
    └─────────────────┘
             │
             ▼
@@ -170,16 +187,7 @@ src/
    └─────────────────┘
             │
             ▼
-2. Idempotency Check
-   ┌─────────────────┐
-   │ Redis Lookup    │
-   │ • Check key     │
-   │ • Return cached │
-   │   if exists     │
-   └─────────────────┘
-            │
-            ▼
-3. Fee Calculation
+2. Fee Calculation
    ┌─────────────────┐
    │ Fee Engine      │
    │ • Base fee      │
@@ -189,7 +197,7 @@ src/
    └─────────────────┘
             │
             ▼
-4. Exchange Rate
+3. Exchange Rate
    ┌─────────────────┐
    │ Exchange Service│
    │ • Get rate      │
@@ -198,12 +206,28 @@ src/
    └─────────────────┘
             │
             ▼
-5. Payment Processing
+4. Quote Creation
    ┌─────────────────┐
-   │ Payment Service │
-   │ • Create payment│
-   │ • Store in Redis│
-   │ • Async process │
+   │ Quote Service   │
+   │ • Create quote  │
+   │ • Store in DB   │
+   │ • Set expiry    │
+   └─────────────────┘
+            │
+            ▼
+5. Order Confirmation
+   ┌─────────────────┐
+   │ Client Request  │
+   │ • quoteId       │
+   │ • recipientInfo │
+   └─────────────────┘
+            │
+            ▼
+   ┌─────────────────┐
+   │ Order Service   │
+   │ • Validate quote│
+   │ • Create order  │
+   │ • Process payment│
    └─────────────────┘
             │
             ▼
@@ -239,15 +263,15 @@ src/
 
 ### **API Layer**
 - **Health Routes**: System health monitoring (`/health`, `/ready`, `/live`)
-- **Payment Routes**: Core payment operations (`POST /payments`, `GET /:id`, `POST /estimate`, `GET /currencies`)
-- **Webhook Routes**: Async event handling (`POST /updates`, `POST /test`, `GET /config`)
+- **Quote Routes**: Quote operations (`POST /quotes`, `GET /:id`, `GET /currencies`)
+- **Order Routes**: Order operations (`POST /orders`, `GET /:id`)
 - **Error Handler**: Global error management, request validation, response formatting
 
 ### **Service Layer**
-- **Payment Service**: Main orchestration logic for payment processing
+- **Quote Service**: Quote generation, validation, and management
+- **Order Service**: Order processing and payment orchestration
 - **Fee Engine**: Dynamic fee calculation with base, currency, and country-specific fees
 - **Exchange Rate Service**: Currency conversion with real-time rates and caching
-- **Idempotency Service**: Duplicate prevention using Redis with 24h TTL
 
 ### **Provider Layer**
 - **Onramp Providers**: USD collection (Mock Stripe, Mock Circle)
@@ -255,7 +279,7 @@ src/
 - **Fallback Strategy**: Automatic provider switching for reliability
 
 ### **Infrastructure Layer**
-- **Redis**: Idempotency and caching with 24h TTL
+- **PostgreSQL**: Persistent storage for quotes, orders, and transactions
 - **External APIs**: Exchange rates and payment processing
 - **Logging**: Winston for structured logging with JSON format
 - **Environment**: Configuration management and secrets
@@ -269,8 +293,8 @@ src/
 │   Runtime       │   Framework     │   Database      │    Tools                │
 │                 │                 │                 │                         │
 │ • Node.js 18+   │ • Express.js    │ • PostgreSQL    │ • TypeScript            │
-│ • TypeScript    │ • CORS          │ • Redis         │ • Biome (lint/format)   │
-│ • ES2020        │ • Helmet        │ • Drizzle ORM   │ • Jest (testing)        │
+│ • TypeScript    │ • CORS          │ • Drizzle ORM   │ • Biome (lint/format)   │
+│ • ES2020        │ • Helmet        │ • Migrations    │ • Jest (testing)        │
 │                 │ • Rate Limiting │                 │ • Docker                │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
 ```
@@ -286,13 +310,13 @@ src/
          │
          ▼
 ┌─────────────────┐
-│  Payment API    │
+│  Exchange API   │
 │  (Single Node)  │
 └─────────────────┘
          │
          ▼
 ┌─────────────────┐
-│     Redis       │
+│   PostgreSQL    │
 │   (Single)      │
 └─────────────────┘
 ```
@@ -313,16 +337,16 @@ src/
     └────┬────┘
          ▼
 ┌─────────────────┐
-│  Redis Cluster  │
-│  (Multi-Node)   │
+│ PostgreSQL      │
+│ (Multi-Instance)│
 └─────────────────┘
 ```
 
 ## 📈 Performance Characteristics
 
-- **Response Time**: < 200ms for payment creation
+- **Response Time**: < 200ms for quote creation, < 500ms for order processing
 - **Throughput**: 1000+ TPS per instance
-- **Idempotency**: O(1) Redis lookups
+- **Database Queries**: Optimized with proper indexing
 - **Exchange Rates**: 5-minute cache TTL
 - **Provider Fallback**: < 2s per provider attempt
 - **Webhook Delivery**: Async, non-blocking
@@ -335,7 +359,8 @@ src/
 - Reduced coupling between different business areas
 
 ### 2. **Maintainability**
-- Changes to payment logic only affect the payment domain
+- Changes to quote logic only affect the quote domain
+- Changes to order logic only affect the order domain
 - Easy to locate and modify specific functionality
 - Clear separation of concerns
 
@@ -364,8 +389,7 @@ src/apps/notifications/
 ├── service.ts
 ├── repository.ts
 ├── routes.ts
-├── types.ts
-└── providers.ts
+└── types.ts
 
 // Export from apps/index.ts
 export * from './notifications';
@@ -404,12 +428,10 @@ COPY --from=builder /app/dist ./dist
 
 ### Docker Compose Services
 - **app**: Main application with health checks
-- **redis**: Redis cache for idempotency
 - **postgres**: PostgreSQL database for persistence
 
 ### Health Checks
-- **Redis**: `redis-cli ping` every 5s
 - **PostgreSQL**: `pg_isready` every 5s
 - **App**: HTTP health check every 30s
 
-This architecture provides a robust, scalable foundation for cross-border payments with proper separation of concerns, error handling, and performance optimization while following Domain-Driven Design best practices.
+This architecture provides a robust, scalable foundation for cross-border exchanges with proper separation of concerns, error handling, and performance optimization while following Domain-Driven Design best practices.

@@ -1,4 +1,4 @@
-import { healthRoutes, paymentRoutes, webhookRoutes } from '@/apps';
+import { healthRoutes, orderRoutes, quoteRoutes } from '@/apps';
 import { closeConnection, testConnection } from '@/shared/db/connection';
 import { errorHandler } from '@/shared/middleware/errorHandler';
 import { logger } from '@/shared/utils/logger';
@@ -40,8 +40,8 @@ app.use((req, _res, next) => {
 });
 
 // Routes
-app.use('/api/v1/payments', paymentRoutes);
-app.use('/api/v1/webhooks', webhookRoutes);
+app.use('/api/v1/quotes', quoteRoutes);
+app.use('/api/v1/orders', orderRoutes);
 app.use('/health', healthRoutes);
 
 // Error handling middleware
@@ -68,9 +68,10 @@ async function startServer() {
 
     // Start server
     app.listen(PORT, () => {
-      logger.info(`🚀 Cross-Border Payment API server running on port ${PORT}`);
+      logger.info(`🚀 Cross-Border Exchange API server running on port ${PORT}`);
       logger.info(`📊 Health check available at http://localhost:${PORT}/health`);
-      logger.info(`💳 Payment API available at http://localhost:${PORT}/api/v1/payments`);
+      logger.info(`💱 Quotes API available at http://localhost:${PORT}/api/v1/quotes`);
+      logger.info(`📦 Orders API available at http://localhost:${PORT}/api/v1/orders`);
       logger.info('🗄️  Database connected successfully');
     });
 

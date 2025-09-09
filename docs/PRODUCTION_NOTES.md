@@ -2,12 +2,12 @@
 
 ## 🎯 Evaluation Criteria Addressed
 
-### 1. API Design and Payment Flow Orchestration
+### 1. API Design and Exchange Flow Orchestration
 
 **Current Implementation:**
 - **RESTful API Design**: Clean, intuitive endpoints following REST conventions
-- **Separation of Concerns**: Distinct services for fees, exchange rates, and payments
-- **Async Processing**: Non-blocking payment processing with webhook notifications
+- **Separation of Concerns**: Distinct services for quotes, orders, fees, and exchange rates
+- **Async Processing**: Non-blocking order processing with webhook notifications
 - **Error Handling**: Comprehensive error handling with proper HTTP status codes
 - **Validation**: Request validation using Joi schemas
 
@@ -59,7 +59,7 @@
 ### Phase 2: Advanced Scaling (1000-10000 TPS)
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   API Gateway   │───▶│  Payment API    │───▶│   Fee Service   │
+│   API Gateway   │───▶│  Exchange API   │───▶│  Quote Service  │
 │   (Kong)        │    │   (Gateway)     │    │                 │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
                               │                       │
@@ -92,7 +92,7 @@
                               │                       │
                               ▼                       ▼
                        ┌─────────────────┐    ┌─────────────────┐
-                       │  Payment API    │    │  Exchange Rate  │
+                       │  Exchange API   │    │  Exchange Rate  │
                        │   (Multi-Region)│    │    Service      │
                        └─────────────────┘    └─────────────────┘
                               │                       │
@@ -184,21 +184,21 @@ global:
   scrape_interval: 15s
 
 scrape_configs:
-  - job_name: 'payment-api'
+  - job_name: 'exchange-api'
     static_configs:
-      - targets: ['payment-api:3000']
+      - targets: ['exchange-api:3000']
     metrics_path: '/metrics'
     scrape_interval: 5s
 
 # Grafana Dashboards
 dashboards:
-  - name: 'Payment API Overview'
+  - name: 'Exchange API Overview'
     panels:
       - 'Request Rate'
       - 'Response Time'
       - 'Error Rate'
       - 'Success Rate'
-      - 'Active Payments'
+      - 'Active Orders'
       - 'Revenue Metrics'
 ```
 
@@ -243,22 +243,22 @@ const securityLayers = {
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: payment-api-blue
+  name: exchange-api-blue
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app: payment-api
+      app: exchange-api
       version: blue
   template:
     metadata:
       labels:
-        app: payment-api
+        app: exchange-api
         version: blue
     spec:
       containers:
-      - name: payment-api
-        image: payment-api:blue
+      - name: exchange-api
+        image: exchange-api:blue
         ports:
         - containerPort: 3000
         livenessProbe:
@@ -274,21 +274,21 @@ spec:
 ### Infrastructure as Code
 ```terraform
 # Terraform Configuration
-resource "aws_ecs_service" "payment_api" {
-  name            = "payment-api"
+resource "aws_ecs_service" "exchange_api" {
+  name            = "exchange-api"
   cluster         = aws_ecs_cluster.main.id
-  task_definition = aws_ecs_task_definition.payment_api.arn
+  task_definition = aws_ecs_task_definition.exchange_api.arn
   desired_count   = var.environment == "production" ? 3 : 1
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.payment_api.arn
-    container_name   = "payment-api"
+    target_group_arn = aws_lb_target_group.exchange_api.arn
+    container_name   = "exchange-api"
     container_port   = 3000
   }
 
   network_configuration {
     subnets         = var.private_subnets
-    security_groups = [aws_security_group.payment_api.id]
+    security_groups = [aws_security_group.exchange_api.id]
   }
 }
 ```
@@ -338,7 +338,7 @@ Total: $3,100-8,300/month for 10,000 TPS
 - **Error Rate**: < 0.1%
 
 ### Business Metrics
-- **Success Rate**: > 95% payment completion
+- **Success Rate**: > 95% order completion
 - **Revenue**: $1M+ monthly transaction volume
 - **Customer Satisfaction**: > 4.5/5 rating
 - **Cost Efficiency**: < $0.01 per transaction

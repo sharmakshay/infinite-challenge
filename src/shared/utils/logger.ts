@@ -25,3 +25,10 @@ if (process.env.NODE_ENV !== 'production') {
     })
   );
 }
+
+// During tests, suppress all logging to keep test output clean
+if (process.env.NODE_ENV === 'test') {
+  logger.transports.forEach((transport) => {
+    transport.silent = true;
+  });
+}
