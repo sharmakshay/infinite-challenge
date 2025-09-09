@@ -22,37 +22,41 @@ export class QuoteService {
     // Generate unique quote ID
     const quoteId = this.generateQuoteId();
 
-    // Step 1: Convert USD to stablecoin (USDC by default)
-    const stablecoinConversion = await this.stablecoinService.convertToStablecoin(
-      sourceAmount,
-      'USDC'
-    );
-
-    // Step 2: Convert stablecoin to destination currency
-    const localCurrencyConversion = await this.exchangeRateService.convertFromStablecoin(
-      stablecoinConversion.amount,
-      stablecoinConversion.stablecoin,
-      destinationCurrency
-    );
-
-    // Calculate fees using the existing FeeEngine
+    // Step 1: Calculate platform fees and subtract from source amount
     const feeBreakdown = this.feeEngine.calculateFees(
       sourceAmount,
       destinationCurrency,
       destinationCountry
     );
 
-    // Add stablecoin conversion fees to the fee breakdown
+    const netUsdAfterPlatformFees = sourceAmount - feeBreakdown.totalFee;
+
+    // Step 2: Convert remaining USD to stablecoin (including stablecoin fees)
+    const stablecoinConversion = await this.stablecoinService.convertToStablecoin(
+      netUsdAfterPlatformFees,
+      'USDC'
+    );
+
+    // Step 3: Convert stablecoin to local currency
+    const localCurrencyConversion = await this.exchangeRateService.convertFromStablecoin(
+      stablecoinConversion.amount / 100, // Convert stablecoin amount from cents to dollars
+      stablecoinConversion.stablecoin,
+      destinationCurrency
+    );
+
+    // Step 4: Calculate local currency fees and subtract from destination amount
+    const displayDestinationFee = Math.max(feeBreakdown.destinationFee, 1);
+    const finalDestinationAmount = localCurrencyConversion.amount - displayDestinationFee;
+
+    // Validate that the exchange makes sense
+    this.validateExchangeViability(sourceAmount, finalDestinationAmount, destinationCurrency);
+
+    // Calculate total stablecoin fees for reporting
     const stablecoinFees = {
       conversion: stablecoinConversion.fees.conversion,
       network: stablecoinConversion.fees.network,
       total: stablecoinConversion.fees.total,
     };
-
-    // Calculate net amounts
-    const netUsdAmount = sourceAmount - feeBreakdown.totalFee - stablecoinFees.total;
-    const destinationAmount = localCurrencyConversion.amount;
-    const netDestinationAmount = destinationAmount - feeBreakdown.destinationFee;
 
     // Set quote expiration (5 minutes from now)
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
@@ -65,10 +69,10 @@ export class QuoteService {
       destinationCurrency,
       destinationCountry,
       exchangeRate: localCurrencyConversion.rate.toString(),
-      destinationAmount: netDestinationAmount,
+      destinationAmount: finalDestinationAmount,
       estimatedDeliveryTime: this.getEstimatedDeliveryTime(destinationCountry),
-      netUsdAmount,
-      netDestinationAmount,
+      netUsdAmount: netUsdAfterPlatformFees,
+      netDestinationAmount: finalDestinationAmount,
       expiresAt,
     };
 
@@ -79,26 +83,35 @@ export class QuoteService {
       quote.id,
       feeBreakdown,
       destinationCurrency,
-      stablecoinFees
+      stablecoinFees,
+      displayDestinationFee
     );
 
     // Build fee breakdown response
-    const feeBreakdownResponse = this.buildFeeBreakdownResponse(feeBreakdown, stablecoinFees);
+    const feeBreakdownResponse = this.buildFeeBreakdownResponse(
+      feeBreakdown,
+      stablecoinFees,
+      displayDestinationFee
+    );
+
+    // Build display formatting
+    const display = this.buildDisplayFormatting(
+      sourceAmount,
+      finalDestinationAmount,
+      destinationCurrency,
+      localCurrencyConversion.rate,
+      feeBreakdownResponse
+    );
 
     return {
       quoteId: quote.quoteId,
       status: quote.status as QuoteStatus,
-      sourceAmount: quote.sourceAmount,
-      destinationCurrency: quote.destinationCurrency,
-      destinationAmount: quote.destinationAmount,
-      exchangeRate: Number(quote.exchangeRate),
+      sourceAmount: sourceAmount,
+      destinationCurrency: destinationCurrency,
+      destinationAmount: finalDestinationAmount,
+      exchangeRate: localCurrencyConversion.rate,
       fees: feeBreakdownResponse,
-      stablecoinConversion: {
-        stablecoin: stablecoinConversion.stablecoin,
-        amount: stablecoinConversion.amount,
-        rate: stablecoinConversion.rate,
-        fees: stablecoinConversion.fees,
-      },
+      display,
       estimatedDeliveryTime: quote.estimatedDeliveryTime || '',
       expiresAt: quote.expiresAt.toISOString(),
       createdAt: quote.createdAt.toISOString(),
@@ -125,6 +138,15 @@ export class QuoteService {
     const fees = await this.repository.getFeesByExchangeQuoteId(quote.id);
     const feeBreakdownResponse = this.buildFeeBreakdownFromRecords(fees);
 
+    // Build display formatting
+    const display = this.buildDisplayFormatting(
+      quote.sourceAmount,
+      quote.destinationAmount,
+      quote.destinationCurrency,
+      Number(quote.exchangeRate),
+      feeBreakdownResponse
+    );
+
     return {
       quoteId: quote.quoteId,
       status: quote.status as QuoteStatus,
@@ -133,6 +155,7 @@ export class QuoteService {
       destinationAmount: quote.destinationAmount,
       exchangeRate: Number(quote.exchangeRate),
       fees: feeBreakdownResponse,
+      display,
       estimatedDeliveryTime: quote.estimatedDeliveryTime || '',
       expiresAt: quote.expiresAt.toISOString(),
       createdAt: quote.createdAt.toISOString(),
@@ -190,7 +213,8 @@ export class QuoteService {
       conversion: number;
       network: number;
       total: number;
-    }
+    },
+    displayDestinationFee: number
   ): Promise<void> {
     // Create internal fee records
     await this.repository.createFeeRecord({
@@ -211,10 +235,10 @@ export class QuoteService {
       description: 'Currency conversion fee',
     });
 
-    // Create stablecoin conversion fee records
+    // Create stablecoin conversion fee records (offramp fees)
     await this.repository.createFeeRecord({
       exchangeQuoteId: quoteId,
-      feeType: 'internal',
+      feeType: 'offramp',
       feeName: 'stablecoin_conversion_fee',
       amount: stablecoinFees.conversion,
       currency: 'USD',
@@ -223,7 +247,7 @@ export class QuoteService {
 
     await this.repository.createFeeRecord({
       exchangeQuoteId: quoteId,
-      feeType: 'internal',
+      feeType: 'offramp',
       feeName: 'stablecoin_network_fee',
       amount: stablecoinFees.network,
       currency: 'USD',
@@ -235,7 +259,7 @@ export class QuoteService {
       exchangeQuoteId: quoteId,
       feeType: 'offramp',
       feeName: 'destination_fee',
-      amount: feeBreakdown.destinationFee,
+      amount: displayDestinationFee,
       currency: destinationCurrency,
       description: 'Destination country fee',
     });
@@ -255,29 +279,57 @@ export class QuoteService {
       conversion: number;
       network: number;
       total: number;
-    }
+    },
+    displayDestinationFee: number
   ): FeeBreakdown {
+    const internalFees = [
+      {
+        name: 'base_fee',
+        amount: feeBreakdown.baseFee,
+        description: 'Platform base fee',
+      },
+      {
+        name: 'currency_conversion_fee',
+        amount: feeBreakdown.currencyConversionFee,
+        description: 'Currency conversion fee',
+      },
+    ];
+
+    const offrampFees = [
+      {
+        name: 'stablecoin_conversion_fee',
+        amount: stablecoinFees.conversion,
+        provider: 'platform',
+      },
+      {
+        name: 'stablecoin_network_fee',
+        amount: stablecoinFees.network,
+        provider: 'platform',
+      },
+      {
+        name: 'destination_fee',
+        amount: displayDestinationFee,
+        provider: 'platform',
+      },
+    ];
+
+    const internalTotal = internalFees.reduce((sum, fee) => sum + fee.amount, 0);
+    const offrampTotal = offrampFees.reduce((sum, fee) => sum + fee.amount, 0);
+
     return {
       internal: {
-        baseFee: feeBreakdown.baseFee,
-        currencyConversionFee: feeBreakdown.currencyConversionFee + stablecoinFees.total,
-        total: feeBreakdown.baseFee + feeBreakdown.currencyConversionFee + stablecoinFees.total,
+        total: internalTotal,
+        fees: internalFees,
       },
       onramp: {
         total: 0, // No onramp fees in quote phase
         fees: [],
       },
       offramp: {
-        total: feeBreakdown.destinationFee,
-        fees: [
-          {
-            name: 'destination_fee',
-            amount: feeBreakdown.destinationFee,
-            provider: 'platform',
-          },
-        ],
+        total: offrampTotal,
+        fees: offrampFees,
       },
-      total: feeBreakdown.totalFee + stablecoinFees.total,
+      total: internalTotal + offrampTotal,
       totalPercentage: 0, // Not used in new system
     };
   }
@@ -286,7 +338,13 @@ export class QuoteService {
    * Build fee breakdown response from database records
    */
   private buildFeeBreakdownFromRecords(
-    fees: Array<{ feeType: string; feeName: string; amount: number; provider: string | null }>
+    fees: Array<{
+      feeType: string;
+      feeName: string;
+      amount: number;
+      provider: string | null;
+      description: string | null;
+    }>
   ): FeeBreakdown {
     const internalFees = fees.filter((f) => f.feeType === 'internal');
     const onrampFees = fees.filter((f) => f.feeType === 'onramp');
@@ -294,10 +352,12 @@ export class QuoteService {
 
     return {
       internal: {
-        baseFee: internalFees.find((f) => f.feeName === 'base_fee')?.amount || 0,
-        currencyConversionFee:
-          internalFees.find((f) => f.feeName === 'currency_conversion')?.amount || 0,
         total: internalFees.reduce((sum, f) => sum + f.amount, 0),
+        fees: internalFees.map((f) => ({
+          name: f.feeName,
+          amount: f.amount,
+          description: f.description || '',
+        })),
       },
       onramp: {
         total: onrampFees.reduce((sum, f) => sum + f.amount, 0),
@@ -318,5 +378,98 @@ export class QuoteService {
       total: fees.reduce((sum, f) => sum + f.amount, 0),
       totalPercentage: 0,
     };
+  }
+
+  /**
+   * Build display formatting for human-readable amounts
+   */
+  private buildDisplayFormatting(
+    sourceAmount: number,
+    destinationAmount: number,
+    destinationCurrency: string,
+    exchangeRate: number,
+    feeBreakdown: FeeBreakdown
+  ) {
+    return {
+      sourceAmount: this.formatCurrencyAmount(sourceAmount, 'USD'),
+      destinationAmount: this.formatCurrencyAmount(destinationAmount, destinationCurrency),
+      exchangeRate: `${exchangeRate.toFixed(2)} ${destinationCurrency} per USD`,
+      fees: {
+        internal: {
+          total: this.formatCurrencyAmount(feeBreakdown.internal.total, 'USD'),
+          fees: feeBreakdown.internal.fees.map((fee) => ({
+            name: fee.name,
+            amount: this.formatCurrencyAmount(fee.amount, 'USD'),
+            description: fee.description,
+          })),
+        },
+        onramp: {
+          total: this.formatCurrencyAmount(feeBreakdown.onramp.total, 'USD'),
+          fees: feeBreakdown.onramp.fees.map((fee) => ({
+            name: fee.name,
+            amount: this.formatCurrencyAmount(fee.amount, 'USD'),
+            provider: fee.provider,
+          })),
+        },
+        offramp: {
+          total: this.formatCurrencyAmount(feeBreakdown.offramp.total, destinationCurrency),
+          fees: feeBreakdown.offramp.fees.map((fee) => ({
+            name: fee.name,
+            amount: this.formatCurrencyAmount(fee.amount, destinationCurrency),
+            provider: fee.provider,
+          })),
+        },
+        total: this.formatCurrencyAmount(feeBreakdown.total, 'USD'),
+      },
+    };
+  }
+
+  /**
+   * Format currency amount for display
+   */
+  private formatCurrencyAmount(amount: number, currency: string): string {
+    // For USD, amount is in cents, so divide by 100
+    if (currency === 'USD') {
+      return `$${(amount / 100).toFixed(2)} ${currency}`;
+    }
+
+    // For other currencies, amount is in base units
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+
+  /**
+   * Validate that the exchange is viable and makes sense
+   */
+  private validateExchangeViability(
+    sourceAmount: number,
+    destinationAmount: number,
+    destinationCurrency: string
+  ): void {
+    // Check for negative destination amount
+    if (destinationAmount <= 0) {
+      throw new Error(
+        `Exchange not viable: destination amount would be ${destinationAmount} ${destinationCurrency}. Please increase the source amount to at least $20.00 to cover fees.`
+      );
+    }
+
+    // Check for unreasonably low destination amount
+    const sourceAmountUSD = sourceAmount / 100;
+    const destinationAmountUSD = destinationAmount; // Assuming destination currency is in base units
+
+    // If destination amount is less than 10% of source amount, it's probably not viable
+    const minimumDestinationRatio = 0.1;
+    if (destinationAmountUSD < sourceAmountUSD * minimumDestinationRatio) {
+      throw new Error(
+        `Exchange not viable: destination amount (${destinationAmount} ${destinationCurrency}) is too low compared to source amount ($${sourceAmountUSD.toFixed(2)}). Please increase the source amount to at least $20.00 to cover fees.`
+      );
+    }
+
+    // Check for minimum viable destination amount (equivalent to $1 USD)
+    const minimumDestinationAmount = 1; // 1 unit of destination currency
+    if (destinationAmount < minimumDestinationAmount) {
+      throw new Error(
+        `Exchange not viable: destination amount (${destinationAmount} ${destinationCurrency}) is below minimum viable amount. Please increase the source amount to at least $20.00.`
+      );
+    }
   }
 }

@@ -13,14 +13,36 @@ export interface ExchangeQuoteResponse {
   destinationAmount: number;
   exchangeRate: number;
   fees: FeeBreakdown;
-  stablecoinConversion?: {
-    stablecoin: string;
-    amount: number;
-    rate: number;
+  display: {
+    sourceAmount: string; // e.g., "1.00 USD"
+    destinationAmount: string; // e.g., "20.00 MXN"
+    exchangeRate: string; // e.g., "20.10 MXN per USD"
     fees: {
-      conversion: number;
-      network: number;
-      total: number;
+      internal: {
+        total: string;
+        fees: Array<{
+          name: string;
+          amount: string;
+          description: string;
+        }>;
+      };
+      onramp: {
+        total: string;
+        fees: Array<{
+          name: string;
+          amount: string;
+          provider: string;
+        }>;
+      };
+      offramp: {
+        total: string;
+        fees: Array<{
+          name: string;
+          amount: string;
+          provider: string;
+        }>;
+      };
+      total: string;
     };
   };
   estimatedDeliveryTime: string;

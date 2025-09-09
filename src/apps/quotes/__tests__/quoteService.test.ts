@@ -67,17 +67,17 @@ describe('QuoteService Tests', () => {
       // Setup mocks
       mockStablecoinService.convertToStablecoin.mockResolvedValue({
         stablecoin: 'USDC',
-        amount: 9990, // 10000 - 10 (conversion + network fees)
+        amount: 9538, // 9550 - 12 (conversion + network fees)
         rate: 1.0,
         fees: {
-          conversion: 10, // 0.1% of 10000
+          conversion: 10, // 0.1% of 9550
           network: 2,
           total: 12,
         },
       });
 
       mockExchangeRateService.convertFromStablecoin.mockResolvedValue({
-        amount: 8500, // 9990 * 0.85
+        amount: 8107, // 9538 * 0.85
         rate: 0.85,
         stablecoinRate: 1.0,
       });
@@ -114,23 +114,13 @@ describe('QuoteService Tests', () => {
         status: 'active',
         sourceAmount: 10000,
         destinationCurrency: 'EUR',
-        destinationAmount: 8350,
+        destinationAmount: 7957, // 8107 - 150 (destination fee in cents)
         exchangeRate: 0.85,
-        stablecoinConversion: {
-          stablecoin: 'USDC',
-          amount: 9990,
-          rate: 1.0,
-          fees: {
-            conversion: 10,
-            network: 2,
-            total: 12,
-          },
-        },
       });
 
-      expect(mockStablecoinService.convertToStablecoin).toHaveBeenCalledWith(10000, 'USDC');
+      expect(mockStablecoinService.convertToStablecoin).toHaveBeenCalledWith(9550, 'USDC'); // 10000 - 450 (platform fees)
       expect(mockExchangeRateService.convertFromStablecoin).toHaveBeenCalledWith(
-        9990,
+        95.38, // 9538 / 100 (convert from cents to dollars)
         'USDC',
         'EUR'
       );
@@ -139,6 +129,14 @@ describe('QuoteService Tests', () => {
     });
 
     it('should handle stablecoin conversion errors', async () => {
+      mockFeeEngine.calculateFees.mockReturnValue({
+        baseFee: 200, // $2.00
+        currencyConversionFee: 100, // $1.00
+        destinationFee: 150, // €1.50
+        totalFee: 450, // $4.50
+        totalFeePercentage: 4.5,
+      });
+
       mockStablecoinService.convertToStablecoin.mockRejectedValue(
         new Error('Stablecoin service unavailable')
       );
@@ -149,9 +147,17 @@ describe('QuoteService Tests', () => {
     });
 
     it('should handle exchange rate service errors', async () => {
+      mockFeeEngine.calculateFees.mockReturnValue({
+        baseFee: 200, // $2.00
+        currencyConversionFee: 100, // $1.00
+        destinationFee: 150, // €1.50
+        totalFee: 450, // $4.50
+        totalFeePercentage: 4.5,
+      });
+
       mockStablecoinService.convertToStablecoin.mockResolvedValue({
         stablecoin: 'USDC',
-        amount: 9990,
+        amount: 9538,
         rate: 1.0,
         fees: {
           conversion: 10,

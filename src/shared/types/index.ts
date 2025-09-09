@@ -45,9 +45,12 @@ export interface ErrorDetails {
 
 export interface FeeBreakdown {
   internal: {
-    baseFee: number;
-    currencyConversionFee: number;
     total: number;
+    fees: Array<{
+      name: string;
+      amount: number;
+      description: string;
+    }>;
   };
   onramp: {
     total: number;

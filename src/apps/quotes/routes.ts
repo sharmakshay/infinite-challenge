@@ -23,7 +23,7 @@ const quoteService = new QuoteService(
 
 // Validation schemas
 const exchangeQuoteRequestSchema = Joi.object({
-  sourceAmount: Joi.number().integer().min(100).required(), // Minimum $1.00
+  sourceAmount: Joi.number().integer().min(2000).required(), // Minimum $20.00
   destinationCurrency: Joi.string().length(3).uppercase().required(),
   destinationCountry: Joi.string().length(2).uppercase().required(),
 });
@@ -49,6 +49,16 @@ router.post('/', async (req, res) => {
     return res.status(201).json(quote);
   } catch (error) {
     logger.error('Failed to generate exchange quote:', error);
+
+    // Handle validation errors with 400 status
+    if (error instanceof Error && error.message.includes('Exchange not viable')) {
+      return res.status(400).json({
+        error: 'Exchange not viable',
+        message: error.message,
+        code: 'EXCHANGE_NOT_VIABLE',
+      });
+    }
+
     return res.status(500).json({
       error: 'Failed to generate exchange quote',
       message: error instanceof Error ? error.message : 'Unknown error',

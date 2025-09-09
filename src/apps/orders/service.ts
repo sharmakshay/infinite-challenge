@@ -219,7 +219,13 @@ export class OrderService {
    * Build fee breakdown response from database records
    */
   private buildFeeBreakdownFromRecords(
-    fees: Array<{ feeType: string; feeName: string; amount: number; provider: string | null }>
+    fees: Array<{
+      feeType: string;
+      feeName: string;
+      amount: number;
+      provider: string | null;
+      description: string | null;
+    }>
   ): FeeBreakdown {
     const internalFees = fees.filter((f) => f.feeType === 'internal');
     const onrampFees = fees.filter((f) => f.feeType === 'onramp');
@@ -227,10 +233,12 @@ export class OrderService {
 
     return {
       internal: {
-        baseFee: internalFees.find((f) => f.feeName === 'base_fee')?.amount || 0,
-        currencyConversionFee:
-          internalFees.find((f) => f.feeName === 'currency_conversion')?.amount || 0,
         total: internalFees.reduce((sum, f) => sum + f.amount, 0),
+        fees: internalFees.map((f) => ({
+          name: f.feeName,
+          amount: f.amount,
+          description: f.description || '',
+        })),
       },
       onramp: {
         total: onrampFees.reduce((sum, f) => sum + f.amount, 0),
