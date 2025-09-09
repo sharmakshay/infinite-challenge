@@ -4,7 +4,6 @@ import { default as orderRoutes } from '../routes';
 
 // Mock all dependencies
 jest.mock('../repository');
-jest.mock('@/shared/services/paymentService');
 
 describe('Order Routes Tests', () => {
   let app: express.Application;

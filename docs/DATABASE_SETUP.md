@@ -17,8 +17,8 @@ The application uses the following main tables:
 - **fee_breakdowns**: Detailed fee calculations
 - **recipient_info**: Recipient details and address
 - **webhook_events**: Webhook delivery tracking
-- **onramp_transactions**: USD collection transactions
-- **offramp_transactions**: Local currency payout transactions
+- **onramp_transactions**: USD collection transactions (Stripe/Circle)
+- **offramp_transactions**: Local currency payout transactions (Wise/PayPal)
 
 ## Setup Steps
 
@@ -179,9 +179,18 @@ NODE_ENV=production
 - Links to quotes via foreign key
 
 ### Transaction Tables
-- Separate tables for onramp/offramp
-- Tracks provider-specific data
-- Enables detailed transaction history
+
+#### Onramp Transactions
+- Tracks USD collection via Stripe/Circle providers
+- Stores provider-specific transaction IDs and fees
+- Links to exchange orders via foreign key
+- Enables detailed onramp transaction history
+
+#### Offramp Transactions
+- Tracks local currency payout via Wise/PayPal providers
+- Stores provider-specific transaction IDs and fees
+- Links to exchange orders via foreign key
+- Enables detailed offramp transaction history
 
 ### Webhook Events
 - Tracks webhook delivery

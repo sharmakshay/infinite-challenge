@@ -22,14 +22,26 @@
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
+│                            Onramp/Offramp Services                              │
+├─────────────────┬─────────────────┬─────────────────┬─────────────────────────┤
+│  Onramp Routes  │ Offramp Routes  │  Onramp Service │   Offramp Service       │
+│                 │                 │                 │                         │
+│ • POST /collect │ • POST /payout  │ • USD Collection│ • Local Payout          │
+│ • GET /fees     │ • GET /fees     │ • Provider mgmt │ • Provider mgmt         │
+│ • GET /transactions│ • GET /transactions│ • Fallback logic│ • Fallback logic      │
+│ • PUT /status   │ • PUT /status   │ • Fee calc      │ • Fee calc              │
+└─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────────┐
 │                              Service Layer                                      │
 ├─────────────────┬─────────────────┬─────────────────┬─────────────────────────┤
 │  Quote Service  │  Order Service  │   Fee Engine    │ Exchange Rate Service   │
 │                 │                 │                 │                         │
-│ • Generate      │ • Confirm       │ • Base fees     │ • Real-time rates       │
-│   quotes        │   orders        │ • Currency fees │ • Caching               │
-│ • Validate      │ • Process       │ • Country fees  │ • Fallback              │
-│   quotes        │   payments      │ • Configurable  │ • 5min TTL              │
+│ • Generate      │ • Orchestrate   │ • Base fees     │ • Real-time rates       │
+│   quotes        │   exchange flow │ • Currency fees │ • Caching               │
+│ • Validate      │ • Coordinate    │ • Country fees  │ • Fallback              │
+│   quotes        │   onramp/offramp│ • Configurable  │ • 5min TTL              │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
                                     │
                                     ▼
@@ -39,10 +51,11 @@
 │   Onramp        │   Onramp        │   Offramp       │   Offramp               │
 │   Providers     │   Providers     │   Providers     │   Providers             │
 │                 │                 │                 │                         │
-│ • Mock Stripe   │ • Mock Circle   │ • Mock Wise     │ • Mock PayPal           │
+│ • Stripe        │ • Circle        │ • Wise          │ • PayPal                │
 │ • USD Collection│ • USD Collection│ • Local Payout  │ • Local Payout          │
 │ • 95% success   │ • 97% success   │ • 98% success   │ • 95% success           │
 │ • 2.9% + $0.30  │ • 2.5% + $0.25  │ • Variable fees │ • Variable fees         │
+│ • Fee calc      │ • Fee calc      │ • Fee calc      │ • Fee calc              │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
                                     │
                                     ▼
@@ -54,7 +67,8 @@
 │ • Persistence   │ • Real-time     │ • Winston       │ • Configuration         │
 │ • Quotes        │   rates         │ • Structured    │ • Feature flags         │
 │ • Orders        │ • Mock/Real     │ • JSON format   │ • Secrets management    │
-│ • Transactions  │ • 5min cache    │ • Error tracking│ • Development/Prod      │
+│ • Onramp Txns   │ • 5min cache    │ • Error tracking│ • Development/Prod      │
+│ • Offramp Txns  │                 │                 │                         │
 └─────────────────┴─────────────────┴─────────────────┴─────────────────────────┘
 ```
 
@@ -73,12 +87,34 @@ src/
 │   │   ├── repository.ts         # Quote data access
 │   │   ├── routes.ts             # Quote API routes
 │   │   └── types.ts              # Quote-specific types
-│   ├── orders/                    # Order domain
+│   ├── orders/                    # Order domain (orchestrator)
 │   │   ├── index.ts              # Domain exports
-│   │   ├── service.ts            # Order business logic
+│   │   ├── service.ts            # Order orchestration logic
 │   │   ├── repository.ts         # Order data access
 │   │   ├── routes.ts             # Order API routes
 │   │   └── types.ts              # Order-specific types
+│   ├── onramp/                    # Onramp domain (USD collection)
+│   │   ├── index.ts              # Domain exports
+│   │   ├── service.ts            # Onramp business logic
+│   │   ├── repository.ts         # Onramp data access
+│   │   ├── routes.ts             # Onramp API routes
+│   │   ├── types.ts              # Onramp-specific types
+│   │   └── providers/            # Onramp providers
+│   │       ├── index.ts          # Provider exports
+│   │       ├── stripe.ts         # Stripe provider
+│   │       ├── circle.ts         # Circle provider
+│   │       └── types.ts          # Provider types
+│   ├── offramp/                   # Offramp domain (local payout)
+│   │   ├── index.ts              # Domain exports
+│   │   ├── service.ts            # Offramp business logic
+│   │   ├── repository.ts         # Offramp data access
+│   │   ├── routes.ts             # Offramp API routes
+│   │   ├── types.ts              # Offramp-specific types
+│   │   └── providers/            # Offramp providers
+│   │       ├── index.ts          # Provider exports
+│   │       ├── wise.ts           # Wise provider
+│   │       ├── paypal.ts         # PayPal provider
+│   │       └── types.ts          # Provider types
 │   ├── health/                   # Health check domain
 │   │   ├── index.ts              # Domain exports
 │   │   └── routes.ts             # Health check routes
@@ -89,11 +125,7 @@ src/
 │   │   └── connection.ts         # Database connection
 │   ├── services/                 # Shared services
 │   │   ├── exchangeRateService.ts
-│   │   ├── feeEngine.ts
-│   │   └── paymentService.ts
-│   ├── providers/                # External service integrations
-│   │   ├── onramp.ts            # Onramp providers (Stripe, Circle)
-│   │   └── offramp.ts           # Offramp providers (Wise, PayPal)
+│   │   └── feeEngine.ts
 │   ├── middleware/               # Express middleware
 │   │   └── errorHandler.ts
 │   ├── utils/                    # Utility functions
@@ -117,31 +149,54 @@ src/
 - `types.ts`: Quote-specific type definitions
 
 #### 2. Order Domain (`src/apps/orders/`)
-- **Single Responsibility**: Handles all order-related functionality
-- **Encapsulation**: All order logic contained within the domain
-- **Dependencies**: Uses shared services and quote domain
+- **Single Responsibility**: Orchestrates the complete exchange flow
+- **Encapsulation**: All order orchestration logic contained within the domain
+- **Dependencies**: Uses shared services, quote domain, and onramp/offramp services
 
 **Components:**
-- `service.ts`: Core business logic for order processing
+- `service.ts`: Orchestration logic for complete exchange flow
 - `repository.ts`: Data access layer for order persistence
 - `routes.ts`: HTTP API endpoints for order operations
 - `types.ts`: Order-specific type definitions
 
-#### 3. Health Domain (`src/apps/health/`)
+#### 3. Onramp Domain (`src/apps/onramp/`)
+- **Single Responsibility**: Handles USD collection from customers
+- **Encapsulation**: All onramp logic and provider management contained within the domain
+- **Dependencies**: Uses shared services and manages onramp providers
+
+**Components:**
+- `service.ts`: Core business logic for USD collection and provider management
+- `repository.ts`: Data access layer for onramp transaction persistence
+- `routes.ts`: HTTP API endpoints for onramp operations
+- `types.ts`: Onramp-specific type definitions
+- `providers/`: Onramp provider implementations (Stripe, Circle)
+
+#### 4. Offramp Domain (`src/apps/offramp/`)
+- **Single Responsibility**: Handles local currency payout to recipients
+- **Encapsulation**: All offramp logic and provider management contained within the domain
+- **Dependencies**: Uses shared services and manages offramp providers
+
+**Components:**
+- `service.ts`: Core business logic for local currency payout and provider management
+- `repository.ts`: Data access layer for offramp transaction persistence
+- `routes.ts`: HTTP API endpoints for offramp operations
+- `types.ts`: Offramp-specific type definitions
+- `providers/`: Offramp provider implementations (Wise, PayPal)
+
+#### 5. Health Domain (`src/apps/health/`)
 - **Single Responsibility**: Handles system health monitoring
 - **Simplicity**: Lightweight health check functionality
 
 **Components:**
 - `routes.ts`: Health check endpoints (/, /ready, /live)
 
-#### 4. Shared Infrastructure (`src/shared/`)
+#### 6. Shared Infrastructure (`src/shared/`)
 - **Reusability**: Common functionality used across domains
 - **Separation**: Infrastructure concerns separated from business logic
 
 **Components:**
 - `db/`: Database schema and connection management
-- `services/`: Shared business services (fee engine, exchange rates, payment processing)
-- `providers/`: External service integrations (onramp/offramp providers)
+- `services/`: Shared business services (fee engine, exchange rates)
 - `middleware/`: Express middleware for cross-cutting concerns
 - `utils/`: Utility functions and helpers
 - `types/`: Common type definitions
@@ -231,26 +286,29 @@ src/
    └─────────────────┘
             │
             ▼
-6. Provider Execution
+6. Onramp Service Execution
    ┌─────────────────┐
-   │ Onramp Provider │
+   │ Onramp Service  │
    │ • Collect USD   │
    │ • Try Stripe    │
    │ • Fallback to   │
    │   Circle        │
+   │ • Store txn     │
    └─────────────────┘
             │
             ▼
+7. Offramp Service Execution
    ┌─────────────────┐
-   │ Offramp Provider│
+   │ Offramp Service │
    │ • Payout local  │
    │ • Try Wise      │
    │ • Fallback to   │
    │   PayPal        │
+   │ • Store txn     │
    └─────────────────┘
             │
             ▼
-7. Webhook Notification
+8. Webhook Notification
    ┌─────────────────┐
    │ Webhook Service │
    │ • Send event    │
@@ -265,21 +323,25 @@ src/
 - **Health Routes**: System health monitoring (`/health`, `/ready`, `/live`)
 - **Quote Routes**: Quote operations (`POST /quotes`, `GET /:id`, `GET /currencies`)
 - **Order Routes**: Order operations (`POST /orders`, `GET /:id`)
+- **Onramp Routes**: USD collection operations (`POST /collect`, `GET /fees`, `GET /transactions`)
+- **Offramp Routes**: Local payout operations (`POST /payout`, `GET /fees`, `GET /transactions`)
 - **Error Handler**: Global error management, request validation, response formatting
 
 ### **Service Layer**
 - **Quote Service**: Quote generation, validation, and management
-- **Order Service**: Order processing and payment orchestration
+- **Order Service**: Exchange flow orchestration and coordination
+- **Onramp Service**: USD collection, provider management, and transaction handling
+- **Offramp Service**: Local currency payout, provider management, and transaction handling
 - **Fee Engine**: Dynamic fee calculation with base, currency, and country-specific fees
 - **Exchange Rate Service**: Currency conversion with real-time rates and caching
 
 ### **Provider Layer**
-- **Onramp Providers**: USD collection (Mock Stripe, Mock Circle)
-- **Offramp Providers**: Local currency payout (Mock Wise, Mock PayPal)
-- **Fallback Strategy**: Automatic provider switching for reliability
+- **Onramp Providers**: USD collection (Stripe, Circle) with independent fee calculation
+- **Offramp Providers**: Local currency payout (Wise, PayPal) with independent fee calculation
+- **Fallback Strategy**: Automatic provider switching for reliability within each service
 
 ### **Infrastructure Layer**
-- **PostgreSQL**: Persistent storage for quotes, orders, and transactions
+- **PostgreSQL**: Persistent storage for quotes, orders, onramp transactions, and offramp transactions
 - **External APIs**: Exchange rates and payment processing
 - **Logging**: Winston for structured logging with JSON format
 - **Environment**: Configuration management and secrets

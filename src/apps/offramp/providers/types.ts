@@ -1,13 +1,4 @@
-export interface OnrampResult {
-  success: boolean;
-  transactionId: string;
-  status: string;
-  amount: number;
-  fees: number;
-  metadata: Record<string, unknown>;
-}
-
-export interface OfframpResult {
+export interface OfframpProviderResult {
   success: boolean;
   transactionId: string;
   status: string;
@@ -18,9 +9,15 @@ export interface OfframpResult {
   metadata: Record<string, unknown>;
 }
 
-export interface OnrampProvider {
-  name: string;
-  collectUSD(amount: number): Promise<OnrampResult>;
+export interface OfframpFees {
+  baseFee: number;
+  percentageFee: number;
+  total: number;
+  breakdown: Array<{
+    name: string;
+    amount: number;
+    type: 'fixed' | 'percentage';
+  }>;
 }
 
 export interface OfframpProvider {
@@ -29,5 +26,6 @@ export interface OfframpProvider {
     amount: number,
     currency: string,
     recipientInfo: Record<string, unknown>
-  ): Promise<OfframpResult>;
+  ): Promise<OfframpProviderResult>;
+  calculateFees(amount: number, currency: string): OfframpFees;
 }

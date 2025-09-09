@@ -1,38 +1,41 @@
-import type { PaymentService } from '@/shared/services/paymentService';
 import type { OrderRepository } from '../repository';
 import { OrderService } from '../service';
 import type { ExchangeOrderConfirmation } from '../types';
 
 // Mock dependencies
 jest.mock('../repository');
-jest.mock('@/shared/services/paymentService');
+jest.mock('../onramp/service');
+jest.mock('../offramp/service');
 
 describe('OrderService Tests', () => {
   let orderService: OrderService;
   let mockRepository: jest.Mocked<OrderRepository>;
-  let mockPaymentService: jest.Mocked<PaymentService>;
 
   beforeEach(() => {
     // Create mock implementations
     mockRepository = {
       createExchangeOrder: jest.fn(),
+      getExchangeOrderById: jest.fn(),
       getExchangeOrderByOrderId: jest.fn(),
       updateOrderStatus: jest.fn(),
       updateOrderFinalAmount: jest.fn(),
       updateOrderExecutedAt: jest.fn(),
       createRecipientInfo: jest.fn(),
+      getRecipientInfoByExchangeOrderId: jest.fn(),
       getExchangeQuoteById: jest.fn(),
+      getExchangeQuoteByQuoteId: jest.fn(),
       getFeesByExchangeQuoteId: jest.fn(),
       validateQuote: jest.fn(),
       updateQuoteStatus: jest.fn(),
-    } as any;
+      createOnrampTransaction: jest.fn(),
+      createOfframpTransaction: jest.fn(),
+      getOnrampTransactionsByExchangeOrderId: jest.fn(),
+      getOfframpTransactionsByExchangeOrderId: jest.fn(),
+      createWebhookEvent: jest.fn(),
+      getWebhookEventsByExchangeOrderId: jest.fn(),
+    } as jest.Mocked<OrderRepository>;
 
-    mockPaymentService = {
-      collectUSD: jest.fn(),
-      payoutToLocalCurrency: jest.fn(),
-    } as any;
-
-    orderService = new OrderService(mockRepository, mockPaymentService);
+    orderService = new OrderService(mockRepository);
   });
 
   afterEach(() => {

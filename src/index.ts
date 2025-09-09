@@ -1,4 +1,4 @@
-import { healthRoutes, orderRoutes, quoteRoutes } from '@/apps';
+import { healthRoutes, offrampRoutes, onrampRoutes, orderRoutes, quoteRoutes } from '@/apps';
 import { closeConnection, testConnection } from '@/shared/db/connection';
 import { errorHandler } from '@/shared/middleware/errorHandler';
 import { logger } from '@/shared/utils/logger';
@@ -42,6 +42,8 @@ app.use((req, _res, next) => {
 // Routes
 app.use('/api/v1/quotes', quoteRoutes);
 app.use('/api/v1/orders', orderRoutes);
+app.use('/api/v1/onramp', onrampRoutes);
+app.use('/api/v1/offramp', offrampRoutes);
 app.use('/health', healthRoutes);
 
 // Error handling middleware
@@ -72,6 +74,8 @@ async function startServer() {
       logger.info(`📊 Health check available at http://localhost:${PORT}/health`);
       logger.info(`💱 Quotes API available at http://localhost:${PORT}/api/v1/quotes`);
       logger.info(`📦 Orders API available at http://localhost:${PORT}/api/v1/orders`);
+      logger.info(`💰 Onramp API available at http://localhost:${PORT}/api/v1/onramp`);
+      logger.info(`💸 Offramp API available at http://localhost:${PORT}/api/v1/offramp`);
       logger.info('🗄️  Database connected successfully');
     });
 

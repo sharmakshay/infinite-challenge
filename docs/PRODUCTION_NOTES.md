@@ -65,8 +65,14 @@
                               │                       │
                               ▼                       ▼
                        ┌─────────────────┐    ┌─────────────────┐
+                       │  Order Service  │    │ Exchange Rate   │
+                       │ (Orchestrator)  │    │    Service      │
+                       └─────────────────┘    └─────────────────┘
+                              │                       │
+                              ▼                       ▼
+                       ┌─────────────────┐    ┌─────────────────┐
                        │  Onramp Service │    │ Offramp Service │
-                       │                 │    │                 │
+                       │ (USD Collection)│    │ (Local Payout)  │
                        └─────────────────┘    └─────────────────┘
                               │                       │
                               ▼                       ▼
@@ -78,7 +84,8 @@
 
 **Components:**
 - **API Gateway**: Kong with rate limiting and authentication
-- **Microservices**: Separate services for different payment stages
+- **Microservices**: Independent onramp/offramp services with dedicated providers
+- **Order Orchestration**: Centralized order service coordinating exchange flow
 - **Message Queue**: RabbitMQ for async processing
 - **Database**: PostgreSQL with read replicas
 - **Cache**: Redis cluster with sharding
@@ -143,10 +150,12 @@ const cacheStrategy = {
 ```javascript
 // Queue Structure
 const queues = {
-  'payment.created': 'High priority, immediate processing',
-  'payment.processing': 'Medium priority, retry on failure',
-  'payment.completed': 'Low priority, notifications only',
-  'payment.failed': 'High priority, immediate attention',
+  'quote.created': 'High priority, immediate processing',
+  'order.created': 'High priority, immediate processing',
+  'onramp.processing': 'Medium priority, retry on failure',
+  'offramp.processing': 'Medium priority, retry on failure',
+  'order.completed': 'Low priority, notifications only',
+  'order.failed': 'High priority, immediate attention',
   'dlq': 'Dead letter queue for failed messages'
 };
 ```
@@ -173,7 +182,9 @@ const kpis = {
   // Business
   revenue: 'Total transaction volume',
   fees: 'Fee collection efficiency',
-  conversionRate: 'Payment completion rate'
+  conversionRate: 'Order completion rate',
+  onrampSuccessRate: 'USD collection success rate',
+  offrampSuccessRate: 'Local payout success rate'
 };
 ```
 
@@ -189,6 +200,16 @@ scrape_configs:
       - targets: ['exchange-api:3000']
     metrics_path: '/metrics'
     scrape_interval: 5s
+  - job_name: 'onramp-service'
+    static_configs:
+      - targets: ['onramp-service:3001']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+  - job_name: 'offramp-service'
+    static_configs:
+      - targets: ['offramp-service:3002']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
 
 # Grafana Dashboards
 dashboards:
@@ -200,6 +221,18 @@ dashboards:
       - 'Success Rate'
       - 'Active Orders'
       - 'Revenue Metrics'
+  - name: 'Onramp Service'
+    panels:
+      - 'USD Collection Rate'
+      - 'Provider Success Rates'
+      - 'Fee Collection'
+      - 'Transaction Volume'
+  - name: 'Offramp Service'
+    panels:
+      - 'Local Payout Rate'
+      - 'Provider Success Rates'
+      - 'Currency Distribution'
+      - 'Transaction Volume'
 ```
 
 ## 🔒 Security & Compliance
@@ -339,6 +372,8 @@ Total: $3,100-8,300/month for 10,000 TPS
 
 ### Business Metrics
 - **Success Rate**: > 95% order completion
+- **Onramp Success**: > 95% USD collection success rate
+- **Offramp Success**: > 95% local payout success rate
 - **Revenue**: $1M+ monthly transaction volume
 - **Customer Satisfaction**: > 4.5/5 rating
 - **Cost Efficiency**: < $0.01 per transaction

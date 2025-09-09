@@ -1,4 +1,3 @@
-import { PaymentService } from '@/shared/services/paymentService';
 import { logger } from '@/shared/utils/logger';
 import { Router } from 'express';
 import Joi from 'joi';
@@ -9,8 +8,7 @@ const router = Router();
 
 // Initialize services
 const repository = new OrderRepository();
-const paymentService = new PaymentService();
-const orderService = new OrderService(repository, paymentService);
+const orderService = new OrderService(repository);
 
 // Validation schemas
 const exchangeOrderConfirmationSchema = Joi.object({

@@ -84,6 +84,7 @@ export class QuoteService {
       return null;
     }
 
+    // TODO: Move this to a cron job
     // Check if quote has expired
     if (quote.expiresAt < new Date() && quote.status === 'active') {
       await this.repository.updateQuoteStatus(quote.id, 'expired');

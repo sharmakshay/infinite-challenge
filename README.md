@@ -7,9 +7,9 @@ A comprehensive REST API that demonstrates USD → multi-currency exchange flow 
 - **Quote System**: Generate exchange quotes with real-time rates and fees
 - **Order Management**: Convert quotes to orders with recipient information
 - **Fee Engine**: Dynamic fee calculation based on amount and destination
-- **Mock Integrations**:
-  - Onramp: Stripe/Circle for USD collection
-  - Offramp: Wise/PayPal for local currency payout
+- **Onramp Service**: Dedicated service for USD collection via Stripe/Circle
+- **Offramp Service**: Dedicated service for local currency payout via Wise/PayPal
+- **Provider Management**: Independent provider management with fallback strategies
 - **Exchange Rates**: Real-time currency conversion with caching
 - **Webhooks**: Async order status updates
 - **Validation**: Comprehensive request validation
@@ -107,6 +107,35 @@ http://localhost:3000/api/v1
 Currently, the API doesn't require authentication for demo purposes. In production, implement JWT or API key authentication.
 
 ### Endpoints
+
+#### Quote Management
+```http
+POST /quotes                    # Create exchange quote
+GET /quotes/{quoteId}           # Get quote details
+GET /quotes/currencies/supported # Get supported currencies
+```
+
+#### Order Management
+```http
+POST /orders                    # Confirm exchange order
+GET /orders/{orderId}           # Get order status
+```
+
+#### Onramp Service (USD Collection)
+```http
+POST /onramp/collect            # Collect USD from customer
+GET /onramp/fees/estimate       # Get fee estimate
+GET /onramp/transactions/{orderId} # Get onramp transactions
+PUT /onramp/transactions/{transactionId}/status # Update transaction status
+```
+
+#### Offramp Service (Local Payout)
+```http
+POST /offramp/payout            # Payout to local currency
+GET /offramp/fees/estimate      # Get fee estimate
+GET /offramp/transactions/{orderId} # Get offramp transactions
+PUT /offramp/transactions/{transactionId}/status # Update transaction status
+```
 
 #### 1. Create Quote
 ```http
@@ -275,6 +304,26 @@ curl -X POST http://localhost:3000/api/v1/orders \
 curl -X GET http://localhost:3000/api/v1/quotes/quote-123
 ```
 
+4. **Get onramp fee estimate:**
+```bash
+curl -X GET "http://localhost:3000/api/v1/onramp/fees/estimate?amount=5000"
+```
+
+5. **Get offramp fee estimate:**
+```bash
+curl -X GET "http://localhost:3000/api/v1/offramp/fees/estimate?amount=4250&currency=EUR"
+```
+
+6. **Get onramp transactions for an order:**
+```bash
+curl -X GET http://localhost:3000/api/v1/onramp/transactions/order-123
+```
+
+7. **Get offramp transactions for an order:**
+```bash
+curl -X GET http://localhost:3000/api/v1/offramp/transactions/order-123
+```
+
 ## 🚀 Production Scaling Approach
 
 ### 1. Infrastructure Scaling
@@ -308,7 +357,13 @@ curl -X GET http://localhost:3000/api/v1/quotes/quote-123
          ▼                       ▼                       ▼
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
 │  Order Service  │    │  Onramp Service │    │ Offramp Service │
-│                 │    │                 │    │                 │
+│   (Orchestrator)│    │ (USD Collection)│    │ (Local Payout)  │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+         │                       │                       │
+         ▼                       ▼                       ▼
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   PostgreSQL    │    │ Stripe/Circle   │    │ Wise/PayPal     │
+│   (Persistence) │    │   Providers     │    │   Providers     │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
@@ -403,12 +458,34 @@ src/
 │   │   ├── repository.ts
 │   │   ├── routes.ts
 │   │   └── types.ts
-│   ├── orders/           # Order domain
+│   ├── orders/           # Order domain (orchestrator)
 │   │   ├── index.ts
 │   │   ├── service.ts
 │   │   ├── repository.ts
 │   │   ├── routes.ts
 │   │   └── types.ts
+│   ├── onramp/           # Onramp domain (USD collection)
+│   │   ├── index.ts
+│   │   ├── service.ts
+│   │   ├── repository.ts
+│   │   ├── routes.ts
+│   │   ├── types.ts
+│   │   └── providers/
+│   │       ├── index.ts
+│   │       ├── stripe.ts
+│   │       ├── circle.ts
+│   │       └── types.ts
+│   ├── offramp/          # Offramp domain (local payout)
+│   │   ├── index.ts
+│   │   ├── service.ts
+│   │   ├── repository.ts
+│   │   ├── routes.ts
+│   │   ├── types.ts
+│   │   └── providers/
+│   │       ├── index.ts
+│   │       ├── wise.ts
+│   │       ├── paypal.ts
+│   │       └── types.ts
 │   ├── health/           # Health check domain
 │   │   ├── index.ts
 │   │   └── routes.ts
@@ -419,11 +496,7 @@ src/
 │   │   └── connection.ts
 │   ├── services/         # Shared services
 │   │   ├── exchangeRateService.ts
-│   │   ├── feeEngine.ts
-│   │   └── paymentService.ts
-│   ├── providers/        # External service integrations
-│   │   ├── onramp.ts
-│   │   └── offramp.ts
+│   │   └── feeEngine.ts
 │   ├── middleware/       # Express middleware
 │   │   └── errorHandler.ts
 │   ├── types/            # Shared types
@@ -441,13 +514,15 @@ src/
 
 ### Key Design Decisions
 
-1. **Domain-Driven Design**: Clean separation of concerns with quotes, orders, and health domains
-2. **Provider Abstraction**: Interface-based design for easy provider switching
-3. **Async Processing**: Non-blocking order processing with webhooks
-4. **Fee Engine**: Configurable fee calculation based on multiple factors
-5. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
-6. **Error Handling**: Comprehensive error handling with proper HTTP status codes
-7. **Code Quality**: Biome for consistent code formatting and linting
+1. **Domain-Driven Design**: Clean separation of concerns with quotes, orders, onramp, offramp, and health domains
+2. **Microservices Architecture**: Independent onramp/offramp services for better scalability and maintainability
+3. **Provider Abstraction**: Interface-based design for easy provider switching within each domain
+4. **Service Orchestration**: Order service orchestrates onramp/offramp services for complete exchange flow
+5. **Async Processing**: Non-blocking order processing with webhooks
+6. **Fee Engine**: Configurable fee calculation based on multiple factors
+7. **Database Persistence**: PostgreSQL with Drizzle ORM for reliable data storage
+8. **Error Handling**: Comprehensive error handling with proper HTTP status codes
+9. **Code Quality**: Biome for consistent code formatting and linting
 
 ## 🤝 Contributing
 

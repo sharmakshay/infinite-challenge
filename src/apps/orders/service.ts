@@ -1,14 +1,21 @@
 import type { NewExchangeOrder } from '@/shared/db/schema';
-import type { PaymentService } from '@/shared/services/paymentService';
 import { logger } from '@/shared/utils/logger';
+import { OfframpRepository } from '../offramp/repository';
+import { OfframpService } from '../offramp/service';
+import { OnrampRepository } from '../onramp/repository';
+import { OnrampService } from '../onramp/service';
 import type { OrderRepository } from './repository';
 import type { ExchangeOrderConfirmation, ExchangeOrderResponse, FeeBreakdown } from './types';
 
 export class OrderService {
-  constructor(
-    private repository: OrderRepository,
-    private paymentService: PaymentService
-  ) {}
+  private onrampService: OnrampService;
+  private offrampService: OfframpService;
+
+  constructor(private repository: OrderRepository) {
+    // Initialize onramp and offramp services
+    this.onrampService = new OnrampService(new OnrampRepository());
+    this.offrampService = new OfframpService(new OfframpRepository());
+  }
 
   /**
    * Confirm an exchange order from a quote
@@ -135,19 +142,48 @@ export class OrderService {
     }
   ): Promise<void> {
     try {
-      // This would integrate with the existing payment service logic
-      // For now, we'll simulate the process
-
       logger.info('Starting exchange execution', { orderId, quoteId: quote.quoteId });
 
-      // Simulate onramp collection (collect USD)
-      await this.paymentService.collectUSD(quote.netUsdAmount);
+      // Collect USD via onramp service
+      const onrampResult = await this.onrampService.collectUSD({
+        amount: quote.netUsdAmount,
+        orderId,
+        metadata: {
+          quoteId: quote.quoteId,
+        },
+      });
 
-      // Simulate offramp payout (send to recipient)
-      const offrampResult = await this.paymentService.payoutToLocalCurrency(
-        quote.netDestinationAmount,
-        quote.destinationCurrency
-      );
+      // Get recipient info for offramp
+      const recipientInfo = await this.repository.getRecipientInfoByExchangeOrderId(orderId);
+      if (!recipientInfo) {
+        throw new Error('Recipient info not found');
+      }
+
+      // Payout to local currency via offramp service
+      const offrampResult = await this.offrampService.payoutToLocalCurrency({
+        amount: quote.netDestinationAmount,
+        currency: quote.destinationCurrency,
+        orderId,
+        recipientInfo: {
+          name: recipientInfo.name,
+          email: recipientInfo.email,
+          ...(recipientInfo.phone ? { phone: recipientInfo.phone } : {}),
+          ...(recipientInfo.address
+            ? {
+                address: recipientInfo.address as {
+                  street: string;
+                  city: string;
+                  state?: string;
+                  postalCode: string;
+                  country: string;
+                },
+              }
+            : {}),
+        },
+        metadata: {
+          quoteId: quote.quoteId,
+        },
+      });
 
       // Update order with final amounts
       await this.repository.updateOrderFinalAmount(orderId, offrampResult.amount);
@@ -156,7 +192,12 @@ export class OrderService {
       await this.repository.updateOrderStatus(orderId, 'completed');
       await this.repository.updateOrderExecutedAt(orderId, new Date());
 
-      logger.info('Exchange execution completed', { orderId, finalAmount: offrampResult.amount });
+      logger.info('Exchange execution completed', {
+        orderId,
+        finalAmount: offrampResult.amount,
+        onrampTransactionId: onrampResult.transactionId,
+        offrampTransactionId: offrampResult.transactionId,
+      });
     } catch (error) {
       logger.error('Exchange execution failed', { orderId, error });
       await this.repository.updateOrderStatus(orderId, 'failed');
